@@ -1,0 +1,444 @@
+{
+  "restaurant": {
+    "name": "Ember & Elm Kitchen",
+    "phone": "+1-555-010-0199",
+    "hours": [
+      "Tu We Th 11:00-21:00",
+      "Fr Sa 11:00-22:00",
+      "Su 11:00-20:00"
+    ]
+  },
+  "currency": "USD",
+  "items": [
+    {
+      "id": "garlic-knots",
+      "name": "GARLIC KNOTS",
+      "category": "Starters",
+      "price": 700,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "crispy-brussels-sprouts",
+      "name": "Crispy Brussels Sprouts",
+      "category": "Starters",
+      "price": 950,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "wood-fired-wings",
+      "name": "Wood-Fired Wings",
+      "category": "Starters",
+      "price": 1400,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "burrata-and-heirloom-tomatoes",
+      "name": "Burrata & Heirloom Tomatoes",
+      "category": "Starters",
+      "price": 1300,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "margherita",
+      "name": "Margherita",
+      "category": "Wood-Fired Pizza",
+      "price": 1500,
+      "groups": [
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "12-inch",
+              "name": "12 inch",
+              "price": 0
+            },
+            {
+              "id": "16-inch",
+              "name": "16 inch",
+              "price": 600
+            }
+          ]
+        },
+        {
+          "id": "extra-toppings",
+          "name": "Extra toppings",
+          "min": 0,
+          "max": 5,
+          "choices": [
+            {
+              "id": "mushrooms",
+              "name": "Mushrooms",
+              "price": 150
+            },
+            {
+              "id": "pepperoni",
+              "name": "Pepperoni",
+              "price": 200
+            },
+            {
+              "id": "jalapenos",
+              "name": "Jalapeños",
+              "price": 100
+            },
+            {
+              "id": "burrata",
+              "name": "Burrata",
+              "price": 400
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "hot-honey-pepperoni",
+      "name": "Hot Honey Pepperoni",
+      "category": "Wood-Fired Pizza",
+      "price": 1800,
+      "groups": [
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "12-inch",
+              "name": "12 inch",
+              "price": 0
+            },
+            {
+              "id": "16-inch",
+              "name": "16 inch",
+              "price": 600
+            }
+          ]
+        },
+        {
+          "id": "extra-toppings",
+          "name": "Extra toppings",
+          "min": 0,
+          "max": 5,
+          "choices": [
+            {
+              "id": "mushrooms",
+              "name": "Mushrooms",
+              "price": 150
+            },
+            {
+              "id": "pepperoni",
+              "name": "Pepperoni",
+              "price": 200
+            },
+            {
+              "id": "jalapenos",
+              "name": "Jalapeños",
+              "price": 100
+            },
+            {
+              "id": "burrata",
+              "name": "Burrata",
+              "price": 400
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "wild-mushroom",
+      "name": "Wild Mushroom",
+      "category": "Wood-Fired Pizza",
+      "price": 1900,
+      "groups": [
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "12-inch",
+              "name": "12 inch",
+              "price": 0
+            },
+            {
+              "id": "16-inch",
+              "name": "16 inch",
+              "price": 600
+            }
+          ]
+        },
+        {
+          "id": "extra-toppings",
+          "name": "Extra toppings",
+          "min": 0,
+          "max": 5,
+          "choices": [
+            {
+              "id": "mushrooms",
+              "name": "Mushrooms",
+              "price": 150
+            },
+            {
+              "id": "pepperoni",
+              "name": "Pepperoni",
+              "price": 200
+            },
+            {
+              "id": "jalapenos",
+              "name": "Jalapeños",
+              "price": 100
+            },
+            {
+              "id": "burrata",
+              "name": "Burrata",
+              "price": 400
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "sausage-and-fennel",
+      "name": "sausage & fennel",
+      "category": "Wood-Fired Pizza",
+      "price": 1850,
+      "groups": [
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "12-inch",
+              "name": "12 inch",
+              "price": 0
+            },
+            {
+              "id": "16-inch",
+              "name": "16 inch",
+              "price": 600
+            }
+          ]
+        },
+        {
+          "id": "extra-toppings",
+          "name": "Extra toppings",
+          "min": 0,
+          "max": 5,
+          "choices": [
+            {
+              "id": "mushrooms",
+              "name": "Mushrooms",
+              "price": 150
+            },
+            {
+              "id": "pepperoni",
+              "name": "Pepperoni",
+              "price": 200
+            },
+            {
+              "id": "jalapenos",
+              "name": "Jalapeños",
+              "price": 100
+            },
+            {
+              "id": "burrata",
+              "name": "Burrata",
+              "price": 400
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "truffle-pie",
+      "name": "Truffle Pie",
+      "category": "Wood-Fired Pizza",
+      "price": 18500,
+      "groups": [
+        {
+          "id": "size",
+          "name": "Size",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "12-inch",
+              "name": "12 inch",
+              "price": 0
+            },
+            {
+              "id": "16-inch",
+              "name": "16 inch",
+              "price": 600
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "double-smash-burger",
+      "name": "Double Smash Burger",
+      "category": "Burgers & Sandwiches",
+      "price": 1500,
+      "groups": [
+        {
+          "id": "cook-temperature",
+          "name": "Cook temperature",
+          "min": 1,
+          "max": 1,
+          "choices": [
+            {
+              "id": "medium-rare",
+              "name": "Medium rare",
+              "price": 0
+            },
+            {
+              "id": "medium",
+              "name": "Medium",
+              "price": 0
+            },
+            {
+              "id": "well-done",
+              "name": "Well done",
+              "price": 0
+            }
+          ]
+        },
+        {
+          "id": "add-ons",
+          "name": "Add-ons",
+          "min": 0,
+          "max": 3,
+          "choices": [
+            {
+              "id": "extra-bacon",
+              "name": "Extra bacon",
+              "price": 250
+            },
+            {
+              "id": "fried-egg",
+              "name": "Fried egg",
+              "price": 150
+            },
+            {
+              "id": "avocado",
+              "name": "Avocado",
+              "price": 200
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "crispy-chicken-sandwich",
+      "name": "Crispy Chicken Sandwich",
+      "category": "Burgers & Sandwiches",
+      "price": 1450,
+      "groups": [
+        {
+          "id": "add-ons",
+          "name": "Add-ons",
+          "min": 0,
+          "max": 3,
+          "choices": [
+            {
+              "id": "extra-bacon",
+              "name": "Extra bacon",
+              "price": 250
+            },
+            {
+              "id": "fried-egg",
+              "name": "Fried egg",
+              "price": 150
+            },
+            {
+              "id": "avocado",
+              "name": "Avocado",
+              "price": 200
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "black-bean-burger",
+      "name": "Black Bean Burger",
+      "category": "Burgers & Sandwiches",
+      "price": 1350,
+      "groups": [
+        {
+          "id": "add-ons",
+          "name": "Add-ons",
+          "min": 0,
+          "max": 3,
+          "choices": [
+            {
+              "id": "extra-bacon",
+              "name": "Extra bacon",
+              "price": 250
+            },
+            {
+              "id": "fried-egg",
+              "name": "Fried egg",
+              "price": 150
+            },
+            {
+              "id": "avocado",
+              "name": "Avocado",
+              "price": 200
+            }
+          ]
+        }
+      ],
+      "available": true
+    },
+    {
+      "id": "caesar-salad",
+      "name": "Caesar Salad",
+      "category": "Salads",
+      "price": 1100,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "market-greens",
+      "name": "Market Greens",
+      "category": "Salads",
+      "price": 950,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "skillet-cookie",
+      "name": "Skillet Cookie",
+      "category": "Desserts",
+      "price": 900,
+      "groups": [],
+      "available": true
+    },
+    {
+      "id": "tiramisu",
+      "name": "Tiramisu",
+      "category": "Desserts",
+      "price": 850,
+      "groups": [],
+      "available": true
+    }
+  ]
+}

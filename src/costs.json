@@ -1,0 +1,26 @@
+{
+  "note": "List prices from public pages, fetched 2026-12-03. Estimates, not quotes. Not apples-to-apples: Owner's $699 bundle also includes its website, online ordering, app, loyalty, marketing, Owner POS and support. Excludes hosting, SMS and card processing on this side.",
+  "owner": {
+    "flexMonthly": 249, "flexOrderFeePct": 5,
+    "flatMonthly": 499,
+    "guestSupportFeePct": 5,
+    "aiPhoneBundleMonthly": 699, "aiPhoneIncludedMinutes": 150, "aiPhoneOveragePerMin": 0.25,
+    "sources": {
+      "platform": "https://www.owner.com/pricing",
+      "aiPhone": "https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants"
+    }
+  },
+  "clone": {
+    "softwareMonthly": 0,
+    "localSimPerMin": 0,
+    "liveKitCloudEstimatePerMin": 0.0479,
+    "liveKitNote": "LiveKit's own pricing-page estimator for a phone call on Build/Ship (agent session + telephony + LLM + STT + TTS). Build plan is $0/mo; Ship starts at $50/mo.",
+    "vapiHostingPerMin": 0.05,
+    "vapiNote": "Vapi usage-only hosting fee; models billed at provider cost on top.",
+    "sources": {
+      "liveKit": "https://livekit.com/pricing",
+      "vapi": "https://vapi.ai/pricing",
+      "onboardingMeasured": "restaurant-site-poc/docs/token-costs.json: about $0.0007 per model call (xAI grok-4.20, measured 2026-11-25) for menu edits; full menu import is not yet measured"
+    }
+  }
+}

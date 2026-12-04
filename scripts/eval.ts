@@ -1,0 +1,10 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { runEvals, toMarkdown } from "../src/evals.ts";
+const rep = await runEvals({ env: process.env, sloMs: Number(process.env.EVAL_TURN_SLO_MS ?? 1000), onProgress: (m) => console.log(m) });
+mkdirSync("reports", { recursive: true });
+const tag = process.env.EVAL_TAG ?? rep.planner;
+writeFileSync(`reports/eval-${tag}.json`, JSON.stringify(rep, null, 2));
+writeFileSync(`reports/eval-${tag}.md`, toMarkdown(rep));
+const s = rep.summary;
+console.log(`${tag}: ${s.passed}/${s.scenarios} passed, order ${s.orderCorrect}/${s.scenarios}, tools ${s.toolCorrect}/${s.scenarios}, total turn ms p50 ${s.latencyMs.total.p50} p95 ${s.latencyMs.total.p95}, fallback turns ${s.fallbackTurns}`);
+for (const r of rep.results) if (!r.pass) console.log("  FAIL", r.name, JSON.stringify({ order: r.orderCorrect, missing: r.missingTools, forbidden: r.forbiddenTools, replyOk: r.replyOk }));

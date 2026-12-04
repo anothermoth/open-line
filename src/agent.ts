@@ -1,0 +1,79 @@
+// Local turn rules (the free, offline "planner"). Pattern ideas carried over from voice-order-poc/src/agent.ts.
+import type { CartLine, Menu, MenuItem, OptionGroup } from "./types.ts";
+
+export const norm = (s: string) => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim() + " ";
+const singular = (s: string) => s.replace(/s\b/g, "");
+const QTY: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, "2": 2, "3": 3, "4": 4, "5": 5 };
+const SYNONYMS: Record<string, string[]> = { "16 inch": ["large", "big", "sixteen", "16"], "12 inch": ["small", "regular", "twelve", "12"] };
+
+export const isHandoff = (t: string) => /^\s*0\s*$/.test(t) || /\b(human|real person|someone|manager|staff|employee|person|complaint|complain)\b/i.test(t);
+export const isRetry = (t: string) => /\b(again|resubmit|same order)\b/i.test(t);
+export const isConfirm = (t: string) => /\b(yes|yeah|yep|confirm|place (the |my |it|that)?\s*order|that's all|thats all|that's it|that is all|checkout|sounds good)\b/i.test(t);
+export const isHours = (t: string) => /\b(hours|open|close|closing|what time)\b/i.test(t);
+export const isMenu = (t: string) => /\b(menu|what do you (have|serve)|options)\b/i.test(t);
+
+function matchChoices(segment: string, groups: OptionGroup[]): string[] {
+  let s = singular(segment);
+  const found: string[] = [];
+  const all = groups.flatMap((g) => g.choices.map((c) => ({ c, keys: [c.name.toLowerCase(), ...(SYNONYMS[c.name.toLowerCase()] ?? [])] })));
+  all.sort((a, b) => b.c.name.length - a.c.name.length);
+  for (const { c, keys } of all) {
+    for (const k of keys) {
+      const key = " " + singular(norm(k).trim()) + " ";
+      if (s.includes(key)) { found.push(c.id); s = s.replace(key, " _ "); break; }
+    }
+  }
+  return found;
+}
+
+/** Find menu items in an utterance; each item owns the words between the previous item and the next one. */
+export function parseItems(text: string, menu: Menu): CartLine[] {
+  let s = norm(text);
+  const items = [...menu.items].sort((a, b) => b.name.length - a.name.length);
+  const hits: { item: MenuItem; at: number; end: number }[] = [];
+  for (const item of items) {
+    const key = norm(item.name);
+    const at = s.indexOf(key);
+    if (at >= 0) { hits.push({ item, at, end: at + key.length }); s = s.slice(0, at) + " " + "#".repeat(key.length - 2) + " " + s.slice(at + key.length); }
+  }
+  hits.sort((a, b) => a.at - b.at);
+  return hits.map((h, i) => {
+    const before = s.slice(i ? hits[i - 1].end : 0, h.at);
+    const after = s.slice(h.end, hits[i + 1]?.at ?? s.length);
+    const qtyWord = before.trim().split(" ").reverse().find((w) => w in QTY);
+    return { itemId: h.item.id, qty: qtyWord ? QTY[qtyWord] : 1, choiceIds: matchChoices(" " + before.trim().split(" ").slice(-3).join(" ") + " " + after + " ", h.item.groups) };
+  });
+}
+
+export function missingGroup(line: CartLine, menu: Menu): OptionGroup | undefined {
+  const item = menu.items.find((i) => i.id === line.itemId)!;
+  return item.groups.find((g) => g.min > 0 && g.choices.filter((c) => line.choiceIds.includes(c.id)).length < g.min);
+}
+
+export type RuleIntent = "handoff" | "add" | "correct" | "remove" | "retry" | "confirm" | "hours" | "menu" | "unknown";
+export const isRemove = (t: string) => /\b(remove|take off|drop|cancel|no more|forget)\b/i.test(t);
+export const isCorrection = (t: string) => /\b(actually|instead|change|make (that|it)|switch)\b/i.test(t);
+export const isOrderAsk = (t: string) => /\b(can i (get|have)|i('d| would) like|i want|give me|do you have|add)\b/i.test(t);
+
+export function rulesPlan(text: string, menu: Menu): { intent: RuleIntent; items?: CartLine[] } {
+  if (isHandoff(text)) return { intent: "handoff" };
+  const items = parseItems(text, menu);
+  if (items.length && isRemove(text)) return { intent: "remove", items };
+  if (isCorrection(text)) return { intent: "correct", items };
+  if (items.length) return { intent: "add", items };
+  if (isRetry(text)) return { intent: "retry" };
+  if (isConfirm(text)) return { intent: "confirm" };
+  if (isHours(text)) return { intent: "hours" };
+  if (isMenu(text)) return { intent: "menu" };
+  return { intent: "unknown" };
+}
+
+export function describeLine(line: CartLine, menu: Menu): string {
+  const item = menu.items.find((i) => i.id === line.itemId)!;
+  const choices = item.groups.flatMap((g) => g.choices).filter((c) => line.choiceIds.includes(c.id));
+  const size = choices.filter((c) => /inch/.test(c.name)).map((c) => c.name + " ").join("");
+  const rest = choices.filter((c) => !/inch/.test(c.name)).map((c) => c.name.toLowerCase());
+  return `${line.qty > 1 ? line.qty + " " : ""}${size}${item.name}${rest.length ? " with " + rest.join(", ") : ""}`;
+}
+
+export { matchChoices };

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owner-clone demo</title>
+<style>
+  :root{--b:#b4321f;--g:#f6f3ef;--t:#222}
+  *{box-sizing:border-box} body{margin:0;font:14px/1.45 system-ui,sans-serif;color:var(--t);background:var(--g)}
+  header{background:#1d1d1d;color:#fff;padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  header h1{font-size:17px;margin:0 12px 0 0} header small{color:#bbb}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto} .chips label{background:#333;border-radius:6px;padding:4px 8px;font-size:12px}
+  .chips select{margin-left:4px}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;padding:14px}
+  section{background:#fff;border-radius:10px;padding:14px;box-shadow:0 1px 3px #0001;min-width:0}
+  h2{font-size:15px;margin:0 0 8px} h2 b{color:var(--b)} .muted{color:#777;font-size:12px}
+  button{background:var(--b);color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
+  button.alt{background:#eee;color:#222} input{font:inherit;padding:6px;border:1px solid #ccc;border-radius:6px;width:100%}
+  .row{display:flex;gap:6px;margin:6px 0} .row input{flex:1}
+  .warn{background:#fff6e0;border-left:3px solid #e0a000;padding:4px 8px;margin:3px 0;font-size:12px}
+  .t{height:220px;overflow:auto;background:#fafafa;border:1px solid #eee;border-radius:6px;padding:8px}
+  .t p{margin:4px 0} .guest{text-align:right} .guest span{background:#dbeafe} .agent span{background:#eee} .t span{display:inline-block;padding:4px 8px;border-radius:8px;max-width:90%}
+  pre{background:#111;color:#e7e7e7;padding:8px;border-radius:6px;font-size:12px;white-space:pre-wrap;margin:6px 0}
+  .sms{background:#e7f8ec;border-radius:10px;padding:8px;margin:6px 0;font-size:13px;word-break:break-all}
+  table{width:100%;border-collapse:collapse;font-size:13px} td,th{padding:4px;border-bottom:1px solid #eee;text-align:left} td.n{text-align:right}
+  .phr button{background:#f1e4e1;color:#622;margin:2px;font-size:12px}
+  .badge{font-size:11px;border-radius:4px;padding:1px 5px;background:#eee} .paid{background:#d1f5d9} .unpaid{background:#ffe3e3}
+</style></head>
+<body>
+<header><h1>Owner-clone demo</h1><small>Ember &amp; Elm Kitchen · fictional sample data · runs offline</small>
+  <div class="chips" id="chips"></div></header>
+<main>
+<section>
+  <h2>1 · Onboarding <b>menu URL / PDF → LLM → approve</b></h2>
+  <div class="row"><input id="src"><button onclick="onb()">Import</button></div>
+  <div class="row"><button class="alt" onclick="src.value=location.origin+'/fixtures/ember-and-elm.menu.html'">Web page</button>
+    <button class="alt" onclick="src.value=location.origin+'/fixtures/ember-and-elm.menu.pdf'">PDF</button>
+    <button class="alt" onclick="src.value='https://unreachable.invalid/menu.pdf'">Broken URL → fixture</button></div>
+  <div id="draft"></div><div id="menu"></div>
+</section>
+<section>
+  <h2>2 · Phone <b>voice agent</b> <span class="muted" id="vname"></span></h2>
+  <div class="row"><button onclick="call()">📞 Start call</button><label class="muted"><input type="checkbox" id="speak" style="width:auto"> speak replies</label><button class="alt" id="mic" onclick="listen()" hidden>🎤</button></div>
+  <div class="t" id="tr"></div>
+  <div class="row"><input id="say" placeholder="Say something as the caller…" onkeydown="if(event.key==='Enter')send()"><button onclick="send()">Send</button></div>
+  <div class="phr">
+    <button onclick="q('A large margherita with pepperoni and a tiramisu')">large margherita + tiramisu</button>
+    <button onclick="q('Two hot honey pepperoni')">two hot honey pepperoni</button><button onclick="q('small')">small</button>
+    <button onclick="q('What are your hours?')">hours?</button><button onclick="q('Yes, place the order')">place the order</button>
+    <button onclick="q('Place that again')">place that again (dup)</button><button onclick="q('0')">press 0</button></div>
+</section>
+<section>
+  <h2>3 · Kitchen <b>POS-agnostic writeback</b></h2>
+  <div class="row">Send orders to: <select id="pos" onchange="setA('pos',this.value)"></select></div>
+  <div class="muted">Same order, different vendor payload. Switch and place another order.</div>
+  <div id="tickets"></div>
+</section>
+<section>
+  <h2>4 · Guest's phone <b>pay-by-link SMS</b></h2>
+  <div class="muted">No card on the call. Mock SMS outbox; with SMS_ADAPTER=twilio these are real texts.</div>
+  <div id="sms"></div>
+</section>
+<section>
+  <h2>5 · Cost vs Owner.com <b>public list prices</b></h2>
+  <div class="row">AI phone minutes / month <input id="mins" type="number" value="150" style="width:90px" oninput="costs()"></div>
+  <div id="cost"></div>
+</section>
+<section style="grid-column:span 2">
+  <h2>6 · Latency &amp; traces <b>per turn, per stage</b></h2>
+  <div class="muted">Each turn is timed by stage. In the text sim there is no STT or TTS, so those columns stay empty. Calls run by the LiveKit worker also forward LiveKit's own STT, LLM, and TTS metrics.</div>
+  <div id="lat"></div><div id="traces"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'), $$=n=>'$'+n.toFixed(2);
+let S={}, C=null, callId=null;
+src.value=location.origin+'/fixtures/ember-and-elm.menu.pdf';
+async function api(p,b){const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await r.json();if(!r.ok)alert(j.error);return j}
+async function refresh(){S=await api('/api/state');render();metrics()}
+function render(){
+  $('chips').innerHTML=Object.entries(S.options).map(([k,v])=>`<label>${k}<select onchange="setA('${k}',this.value)">${v.map(n=>`<option ${n===S.selected[k]?'selected':''}>${n}</option>`).join('')}</select></label>`).join('');
+  $('pos').innerHTML=S.options.pos.map(n=>`<option ${n===S.selected.pos?'selected':''}>${n}</option>`).join('');
+  $('vname').textContent='('+S.selected.voice+')';
+  const d=S.draft;
+  $('draft').innerHTML=d?`<p><b>Draft:</b> ${d.menu.items.length} items via <b>${esc(d.via)}</b> · tokens ${d.usage.inputTokens}+${d.usage.outputTokens} · cost <b>${$$(d.usage.costUsd)}</b></p>${d.warnings.map(w=>`<div class=warn>${esc(w)}</div>`).join('')}<p><button onclick="approve()">Approve menu → go live</button></p>`:'';
+  const m=S.menu;
+  $('menu').innerHTML=m?`<p class=muted>Live menu: ${esc(m.restaurant.name)} · ${m.items.length} items · ${esc(m.restaurant.hours.join('; '))} · onboarding spend so far ${$$(S.onboardingSpendUsd)}</p>`:(d?'':'<p class=muted>No live menu yet. Import one.</p>');
+  const c=S.calls.find(x=>x.id===callId)||S.calls[0];
+  if(c){$('tr').innerHTML=c.transcript.map(x=>`<p class=${x.who}><span>${esc(x.text)}</span></p>`).join('')+(c.ended?`<p class=muted>call ended: ${c.outcome}</p>`:'');$('tr').scrollTop=1e9}
+  $('tickets').innerHTML=S.orders.slice(0,3).map(o=>`<pre>${esc(S.tickets[o.id].ticket)}</pre><details><summary class=muted>${o.pos.adapter} payload · ref ${o.pos.ref}</summary><pre>${esc(JSON.stringify(S.tickets[o.id].payload,null,1))}</pre></details>`).join('')||'<p class=muted>No orders yet.</p>';
+  $('sms').innerHTML=S.outbox.slice(0,4).map(x=>{const o=S.orders.find(o=>x.body.includes('#'+o.id+' '));return `<div class=sms>${esc(x.to)}<br>${esc(x.body).replace(/(https?:\/\/\S+)/,'<a target=_blank href="$1">$1</a>')} ${o?`<span class="badge ${o.status}">${o.status}</span>`:''}</div>`}).join('')||'<p class=muted>No texts yet.</p>';
+}
+async function metrics(){const m=await api('/api/metrics');
+  const f=v=>v==null?'—':v;
+  $('lat').innerHTML=`<table><tr><th>stage</th><th class=n>n</th><th class=n>p50 ms</th><th class=n>p95 ms</th></tr>${m.stages.map(s=>`<tr><td>${s.stage}</td><td class=n>${s.n}</td><td class=n>${f(s.p50)}</td><td class=n>${f(s.p95)}</td></tr>`).join('')}</table><p class=muted>SLO ${m.sloMs} ms/turn · breaches ${m.breaches} · LiveKit metric events ${m.liveKit.length}</p>`;
+  $('traces').innerHTML=`<table><tr><th>caller</th><th>planner</th><th>tool calls</th><th class=n>plan</th><th class=n>tool</th><th class=n>total ms</th></tr>${m.recent.map(t=>`<tr><td>${esc(t.text)}</td><td>${esc(t.planner)}</td><td>${t.toolCalls.map(c=>esc(c.name+':'+(c.result?.status??'ok'))).join('<br>')}</td><td class=n>${f(t.ms.plan)}</td><td class=n>${f(t.ms.tool)}</td><td class=n>${t.ms.total}</td></tr>`).join('')}</table>`}
+async function setA(kind,name){await api('/api/config',{kind,name});refresh()}
+async function onb(){$('draft').innerHTML='<p class=muted>Importing…</p>';await api('/api/onboarding',{source:src.value});refresh()}
+async function approve(){await api('/api/onboarding/approve',{});refresh()}
+function speak(t){if($('speak').checked&&window.speechSynthesis)speechSynthesis.speak(new SpeechSynthesisUtterance(t))}
+async function call(){const r=await api('/api/calls',{from:'+15550100123'});if(r.callId){callId=r.callId;speak(r.reply);refresh()}}
+async function send(){const t=$('say').value.trim();if(!t)return;if(!callId)await call();$('say').value='';const r=await api(`/api/calls/${callId}/say`,{text:t});if(r.reply)speak(r.reply);refresh()}
+function q(t){$('say').value=t;send()}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(SR)$('mic').hidden=false;
+function listen(){const r=new SR();r.lang='en-US';r.onresult=e=>{$('say').value=e.results[0][0].transcript;send()};r.start()}
+async function costs(){C=C||await api('/api/costs');const n=Math.max(0,+$('mins').value||0),o=C.owner,c=C.clone;
+  const owner=o.aiPhoneBundleMonthly+Math.max(0,n-o.aiPhoneIncludedMinutes)*o.aiPhoneOveragePerMin;
+  $('cost').innerHTML=`<table><tr><th></th><th class=n>per month</th></tr>
+  <tr><td>Owner AI Phone bundle (${o.aiPhoneIncludedMinutes} min incl., +$${o.aiPhoneOveragePerMin}/min) <a href="${o.sources.aiPhone}" target=_blank>src</a></td><td class=n>${$$(owner)}</td></tr>
+  <tr><td>Owner platform only: Flex $${o.flexMonthly} + ${o.flexOrderFeePct}%/order, or Flat $${o.flatMonthly} <a href="${o.sources.platform}" target=_blank>src</a></td><td class=n>$${o.flexMonthly}–$${o.flatMonthly}</td></tr>
+  <tr><td>This stack, local sim (software license)</td><td class=n>${$$(c.softwareMonthly)}</td></tr>
+  <tr><td>This stack + LiveKit Cloud est. $${c.liveKitCloudEstimatePerMin}/min <a href="${c.sources.liveKit}" target=_blank>src</a></td><td class=n>${$$(n*c.liveKitCloudEstimatePerMin)}</td></tr>
+  <tr><td>Onboarding tokens spent here</td><td class=n>${$$(S.onboardingSpendUsd||0)}</td></tr></table>
+  <p class=muted>${esc(C.note)} LiveKit: ${esc(c.liveKitNote)}</p>`}
+refresh().then(costs); setInterval(refresh,4000);
+</script>
+</body></html>
