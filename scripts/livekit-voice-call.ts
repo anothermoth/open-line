@@ -1,54 +1,64 @@
-// Spoken caller for the LiveKit path. Synthesizes each line with a second local Piper voice, publishes it as a
+// Spoken caller for the LiveKit path. Synthesizes each line with a second local voice (Kokoro by default), publishes it as a
 // microphone track, and records the agent's audio. Measures voice-to-voice latency: end of caller audio to the
 // first audible agent audio. Writes a call recording (both sides on one timeline) to CALL_WAV.
 //   LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita" "that's all" "yes"
 import { AccessToken, AgentDispatchClient } from "livekit-server-sdk";
 import { Room, RoomEvent, AudioSource, AudioFrame, AudioStream, LocalAudioTrack, TrackPublishOptions, TrackSource, TrackKind } from "@livekit/rtc-node";
-import { writeFileSync } from "node:fs";
+import { writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 const url = process.env.LIVEKIT_URL ?? "ws://127.0.0.1:7880";
 const key = process.env.LIVEKIT_API_KEY ?? "devkey", secret = process.env.LIVEKIT_API_SECRET ?? "secret";
 const speech = process.env.LOCAL_SPEECH_URL ?? "http://localhost:8000/v1";
-const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-high";
+const voiceName = process.env.CALLER_VOICE ?? "am_michael";
 const agentVoice = process.env.AGENT_VOICE ?? "auto";
-// RAW_AGENT=1: keep the agent's own audio as received from the room (e.g. Gemini Live's voice); only the caller is re-rendered.
+// RAW_AGENT=1: keep the agent's own audio (e.g. Gemini Live's voice); only the caller is re-rendered. If GEMINI_AUDIO_DUMP
+// points at the worker's dump dir, the agent's audio is Gemini's native 24 kHz PCM from the model stream (no LiveKit/Opus);
+// otherwise it is the room audio as received.
+const AUDIO_DUMP = process.env.GEMINI_AUDIO_DUMP;
 const RAW_AGENT = process.env.RAW_AGENT === "1";
 const agentTrack = new Float32Array(48000 * 600);
 let agentEnd = 0;
 function mixAgent(pcm: Int16Array, start: number) { for (let i = 0; i < pcm.length && start + i < agentTrack.length; i++) agentTrack[start + i] += pcm[i] / 32768; agentEnd = Math.max(agentEnd, start + pcm.length); }
+// Piper only (TTS_ENGINE=piper): the demo soundtrack used high-quality Piper voices. Kokoro has one quality tier, so the live voice is the soundtrack voice.
 const HIGH: Record<string, string> = {
-  "en_US-ryan-medium": "en_US-ryan-high",
-  "en_US-lessac-medium": "en_US-lessac-high",
-  "en_US-ryan-high": "en_US-ryan-high",
-  "en_US-lessac-high": "en_US-lessac-high",
-  "es_MX-ald-medium": "es_MX-claude-high",
-  "es_MX-claude-high": "es_MX-claude-high",
-  auto: "auto-high",
+  "en_US-ryan-medium": "en_US-ryan-high", "en_US-lessac-medium": "en_US-lessac-high",
+  "es_MX-ald-medium": "es_MX-claude-high", auto: "auto-high",
 };
 function soundtrackVoice(live: string, text = "") {
   if (process.env.SOUNDTRACK_VOICE) return process.env.SOUNDTRACK_VOICE;
+  if (process.env.TTS_ENGINE !== "piper") return live;
   if (live === "auto" || live === "auto-high") {
-    const es = /[¿¡ñáéíóúü]/i.test(text) || (text.toLowerCase().match(/(hola|quisiera|pedido|gracias|correcto|todo|grande)/g)?.length ?? 0) >= 1;
+    const es = /[¿¡ñáéíóúü]/i.test(text) || (text.toLowerCase().match(/(hola|quisiera|pedido|gracias|correcto|todo|grande)/g)?.length ?? 0) >= 1;
     return es ? "es_MX-claude-high" : "en_US-lessac-high";
   }
   return HIGH[live] ?? live;
 }
 const lines = process.argv.slice(2);
-const SR = 48000, PIPER_SR = 22050, me = "guest-15550100123";
+const SR = 48000, me = "guest-15550100123";
 const timeline = new Float32Array(SR * 600);
 console.log("T0", Date.now());
 const t0 = performance.now(), at = () => Math.floor(((performance.now() - t0) / 1000) * SR);
 let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0;
 
-async function synth(text: string, voice = voiceName): Promise<Int16Array> {
-  const r = await fetch(`${speech}/audio/speech`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "piper", voice, input: text, response_format: "pcm", stream: false }) });
-  const b = Buffer.from(await r.arrayBuffer());
-  return new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1);
+// Everything is brought to 48 kHz with ffmpeg's swr resampler (windowed-sinc), not by sample-and-hold: the old nearest-sample
+// upsampling of 22.05 kHz speech added audible imaging/aliasing.
+function to48k(pcm: Int16Array, rate: number): Int16Array {
+  if (rate === SR) return pcm;
+  const out = execFileSync("ffmpeg", ["-loglevel", "error", "-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", "-", "-af", "aresample=48000", "-f", "s16le", "-ar", "48000", "-ac", "1", "-"],
+    { input: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength), maxBuffer: 1 << 28 });
+  return new Int16Array(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength));
 }
-function mix(pcm: Int16Array, rate: number, start: number) {
-  const n = Math.floor((pcm.length * SR) / rate);
-  for (let i = 0; i < n && start + i < timeline.length; i++) timeline[start + i] += pcm[Math.floor((i * rate) / SR)] / 32768;
-  end = Math.max(end, start + n);
+/** Synthesize with the local speech server; returns 48 kHz PCM (the server reports its native rate in x-sample-rate). */
+async function synth(text: string, voice = voiceName): Promise<Int16Array> {
+  const r = await fetch(`${speech}/audio/speech`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "tts", voice, input: text, response_format: "pcm", stream: false }) });
+  const rate = Number(r.headers.get("x-sample-rate") ?? 22050);
+  const b = Buffer.from(await r.arrayBuffer());
+  return to48k(new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1), rate);
+}
+function mix(pcm: Int16Array, start: number) {
+  for (let i = 0; i < pcm.length && start + i < timeline.length; i++) timeline[start + i] += pcm[i] / 32768;
+  end = Math.max(end, start + pcm.length);
 }
 
 const roomName = `voice-${Date.now()}`;
@@ -73,20 +83,14 @@ room.on(RoomEvent.TrackSubscribed, async (track) => {
   }
 });
 await room.connect(url, await tok.toJwt(), { autoSubscribe: true, dynacast: false });
-const source = new AudioSource(SR, 1); // 22050 Hz doesn't split into 10 ms frames; publish at 48 kHz
+const source = new AudioSource(SR, 1); // publish at 48 kHz in 10 ms frames
 await room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("mic", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
 for (let i = 0; i < 60 && !room.remoteParticipants.size; i++) await new Promise((r) => setTimeout(r, 500));
 console.log(`room ${roomName}: agent joined = ${room.remoteParticipants.size > 0}`);
 
 const chunk = SR / 100; // 10 ms frames
-const resample = (pcm: Int16Array, rate: number) => {
-  const n = Math.floor((pcm.length * SR) / rate), out = new Int16Array(n);
-  for (let i = 0; i < n; i++) { const x = (i * rate) / SR, j = Math.floor(x), f = x - j; out[i] = Math.round(pcm[j] * (1 - f) + (pcm[j + 1] ?? pcm[j]) * f); }
-  return out;
-};
-async function speak(raw: Int16Array) {
-  const pcm = resample(raw, PIPER_SR);
-  mix(pcm, SR, at());
+async function speak(pcm: Int16Array) {
+  mix(pcm, at());
   for (let i = 0; i < pcm.length; i += chunk) {
     const part = new Int16Array(chunk); part.set(pcm.subarray(i, i + chunk));
     await source.captureFrame(new AudioFrame(part, SR, 1, chunk));
@@ -117,7 +121,7 @@ for (const [li, line] of lines.entries()) {
 }
 await silence(500);
 for (const s of said) console.log("  " + s);
-// Rebuild both sides from clean high-quality Piper of the same text, placed at the real start times.
+// Rebuild the soundtrack from clean TTS of the same text (Kokoro, 24 kHz, no Opus), placed at the real start times.
 // The LiveKit/Opus room mix is intentionally not used on the video soundtrack.
 timeline.fill(0); end = 0;
 const agents = said.filter((s) => s.startsWith("agent: ")).map((s) => s.slice(7)).filter((x, i, a) => x !== a[i - 1]);
@@ -125,7 +129,7 @@ const cues: { who: string; text: string; startMs: number; voice: string }[] = []
 for (let i = 0; i < results.length; i++) {
   const cv = soundtrackVoice(voiceName, results[i].line);
   const cPcm = await synth(results[i].line, cv);
-  mix(cPcm, PIPER_SR, Math.floor((results[i].callerStartMs / 1000) * SR));
+  mix(cPcm, Math.floor((results[i].callerStartMs / 1000) * SR));
   cues.push({ who: "guest", text: results[i].line, startMs: results[i].callerStartMs, voice: cv });
   if (RAW_AGENT) continue;
   const startMs = results[i].agentStartMs;
@@ -133,14 +137,34 @@ for (let i = 0; i < results.length; i++) {
   if (startMs == null || !text) { console.log(`clean-mix: missing agent turn ${i}`); continue; }
   const av = soundtrackVoice(agentVoice, text);
   const aPcm = await synth(text, av);
-  mix(aPcm, PIPER_SR, Math.floor((startMs / 1000) * SR));
+  mix(aPcm, Math.floor((startMs / 1000) * SR));
   cues.push({ who: "agent", text, startMs, voice: av });
   console.log(`clean-mix agent @ ${startMs} ms [${av}]: ${text.slice(0, 80)}`);
 }
-if (RAW_AGENT) { for (let i = 0; i < agentEnd; i++) timeline[i] += agentTrack[i]; end = Math.max(end, agentEnd); }
+let agentSource = "none";
+if (RAW_AGENT) {
+  // Preferred: Gemini's native 24 kHz PCM, one file per reply, aligned so its first loud sample lands where the caller heard it start.
+  const files = AUDIO_DUMP && existsSync(AUDIO_DUMP) ? readdirSync(AUDIO_DUMP).filter((f) => f.startsWith(`${roomName}-turn-`) && f.endsWith(".pcm")).sort((a, b) => Number(a.match(/turn-(\d+)/)![1]) - Number(b.match(/turn-(\d+)/)![1])) : [];
+  const replied = results.filter((r) => r.agentStartMs != null);
+  if (files.length && files.length === replied.length) {
+    files.forEach((f, k) => {
+      const b = readFileSync(`${AUDIO_DUMP}/${f}`);
+      const pcm24 = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+      let lead = 0; while (lead < pcm24.length && Math.abs(pcm24[lead]) < 600) lead++;
+      const startSample = Math.round(((replied[k].agentStartMs! / 1000) * SR) - (lead / 24000) * SR);
+      mix(to48k(pcm24, 24000), Math.max(0, startSample));
+    });
+    agentSource = `gemini-native-24k (${files.length} replies)`;
+  } else {
+    if (AUDIO_DUMP) console.log(`warning: ${files.length} native Gemini audio files for ${replied.length} replies; using the room audio instead`);
+    for (let i = 0; i < agentEnd; i++) timeline[i] += agentTrack[i]; end = Math.max(end, agentEnd);
+    agentSource = "livekit-room-audio";
+  }
+  console.log(`agent audio source: ${agentSource}`);
+}
 if (process.env.CALL_WAV) {
   const cuePath = process.env.CALL_WAV.replace(/\.wav$/, ".cues.json");
-  writeFileSync(cuePath, JSON.stringify({ results, cues, agents }, null, 2));
+  writeFileSync(cuePath, JSON.stringify({ results, cues, agents, agentSource }, null, 2));
   const pcm = Buffer.alloc(end * 2);
   for (let i = 0; i < end; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(timeline[i] * 32767))), i * 2);
   const h = Buffer.alloc(44);

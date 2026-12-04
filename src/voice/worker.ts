@@ -3,7 +3,7 @@
 //   OWNER_CLONE_URL=http://localhost:8787 LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey \
 //   LIVEKIT_API_SECRET=secret LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5:3b node src/voice/worker.ts dev
 // Without LIVEKIT_STT/LIVEKIT_TTS/LOCAL_SPEECH_URL the session runs text-only (lk.chat in, transcription out).
-// LOCAL_SPEECH_URL=http://localhost:8000/v1 uses voice-local/server.py: faster-whisper STT and Piper TTS, free and offline,
+// LOCAL_SPEECH_URL=http://localhost:8000/v1 uses voice-local/server.py: faster-whisper STT and Kokoro (or Piper) TTS, free and offline,
 // behind the OpenAI audio API shape, so a hosted STT/TTS is a config change.
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
 import * as openai from "@livekit/agents-plugin-openai";
@@ -11,7 +11,7 @@ import * as silero from "@livekit/agents-plugin-silero";
 import { runGeminiLive } from "./gemini-live.ts";
 import { fileURLToPath } from "node:url";
 import { buildLiveKitAgent, CoreBrainAgent } from "./livekit-agent.ts";
-import { PiperTTS } from "./piper-tts.ts";
+import { LocalSpeechTTS, localSpeechInfo } from "./local-tts.ts";
 import { systemPrompt } from "../local-agent.ts";
 import { toolSpecs } from "../tools.ts";
 
@@ -43,7 +43,7 @@ export default defineAgent({
       else try {
         await runGeminiLive({
           room: ctx.room, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_LIVE_MODEL, voice: env.GEMINI_VOICE,
-          silenceMs: env.GEMINI_SILENCE_MS ? Number(env.GEMINI_SILENCE_MS) : undefined,
+          silenceMs: env.GEMINI_SILENCE_MS ? Number(env.GEMINI_SILENCE_MS) : undefined, audioDumpDir: env.GEMINI_AUDIO_DUMP,
           instructions: systemPrompt(menu) + GEMINI_RULES, tools: toolSpecs(menu),
           callTool: (name, args) => post(`/api/calls/${callId}/tools/${name}`, args),
           postTranscript: (who, text) => post(`/api/calls/${callId}/transcript`, { who, text }).catch(() => {}),
@@ -64,8 +64,9 @@ export default defineAgent({
       vad: ctx.proc.userData.vad as any,
       // Whisper is not streaming: the VAD cuts each utterance and the whole clip is transcribed. The prompt biases it to menu words.
       stt: new openai.STT({ baseURL: local, apiKey: "none", model: "whisper-1", useRealtime: false, detectLanguage: true, prompt: `Pizza order. Pedido de pizza. Menu: ${names}.` } as any),
-      // Stream Piper chunks so playback starts on the first byte, not after the whole utterance.
-      tts: new PiperTTS(local, env.PIPER_VOICE ?? "auto"),
+      // Local TTS (Kokoro-82M by default, Piper with `--tts piper` on the speech server). Chunks stream so playback
+      // starts on the first bytes; TTS_VOICE overrides the server's per-language agent voice (e.g. af_bella).
+      tts: new LocalSpeechTTS(local, env.TTS_VOICE ?? env.PIPER_VOICE ?? "auto", await localSpeechInfo(local)),
     } : {};
     const session = new voice.AgentSession({
       ...speech,

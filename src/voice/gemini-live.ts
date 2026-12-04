@@ -5,6 +5,8 @@
 // it gives direct control over turn timing, transcripts and the timing logs.
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, RoomEvent, TrackKind, TrackPublishOptions, TrackSource, type Room, type RemoteTrack } from "@livekit/rtc-node";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 
 export type GeminiLiveOptions = {
@@ -17,6 +19,8 @@ export type GeminiLiveOptions = {
   callTool: (name: string, args: unknown) => Promise<unknown>;
   postTranscript: (who: "guest" | "agent", text: string) => Promise<unknown>;
   silenceMs?: number;
+  /** Write each reply's native 24 kHz PCM (straight from the model stream, before LiveKit/Opus) to <dir>/<room>-turn-<n>.pcm. For demo recordings. */
+  audioDumpDir?: string;
   log?: (msg: string) => void;
 };
 
@@ -49,9 +53,17 @@ export async function runGeminiLive(o: GeminiLiveOptions): Promise<{ close: () =
 
   let session: Session;
   let outRem = new Int16Array(0);
+  let turnBytes: Buffer[] = [], turnNo = 0;
+  const dumpTurn = (tag = "") => {
+    if (!o.audioDumpDir || !turnBytes.length) { turnBytes = []; return; }
+    mkdirSync(o.audioDumpDir, { recursive: true });
+    writeFileSync(join(o.audioDumpDir, `${o.room.name}-turn-${turnNo++}${tag}.pcm`), Buffer.concat(turnBytes));
+    turnBytes = [];
+  };
   const playPcm = async (b64: string) => {
     if (guestBuf) void flushGuest();
     const buf = Buffer.from(b64, "base64");
+    if (o.audioDumpDir) turnBytes.push(buf);
     let pcm = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
     if (outRem.length) { const m = new Int16Array(outRem.length + pcm.length); m.set(outRem); m.set(pcm, outRem.length); pcm = m; }
     const n = OUT_SR / 100; // 10 ms frames
@@ -70,9 +82,9 @@ export async function runGeminiLive(o: GeminiLiveOptions): Promise<{ close: () =
     if (sc?.turnComplete) { tFirstAudio = 0; tTool = 0; }
     if (sc?.inputTranscription?.text) guestBuf += sc.inputTranscription.text;
     if (sc?.outputTranscription?.text) agentBuf += sc.outputTranscription.text;
-    if (sc?.interrupted) { source.clearQueue(); outRem = new Int16Array(0); flushAgent(); }
+    if (sc?.interrupted) { source.clearQueue(); outRem = new Int16Array(0); flushAgent(); dumpTurn("-interrupted"); }
     for (const p of sc?.modelTurn?.parts ?? []) if (p.inlineData?.data) { const d = p.inlineData.data; chain = chain.then(() => playPcm(d)); }
-    if (sc?.turnComplete) chain = chain.then(() => { flushAgent(); });
+    if (sc?.turnComplete) chain = chain.then(() => { flushAgent(); dumpTurn(); });
     if (m.toolCall?.functionCalls?.length) {
       const calls = m.toolCall.functionCalls;
       void (async () => {

@@ -1,12 +1,15 @@
 """Free, local speech for the LiveKit worker, behind OpenAI-compatible endpoints.
 
   POST /v1/audio/transcriptions  multipart "file" (wav)  -> {"text": ...}   faster-whisper
-  POST /v1/audio/speech          {"input", "voice"}      -> raw s16le mono  Piper (chunked)
+  POST /v1/audio/speech          {"input", "voice"}      -> raw s16le mono  Kokoro-82M (default) or Piper, chunked
 
-The worker uses a small streaming Piper TTS pointed at this server (and the OpenAI STT
-plugin for transcription). Run:  python server.py --voices ./voices --port 8000
+TTS engine: --tts kokoro (default; 24 kHz, kokoro-onnx on CPU) or --tts piper (22.05 kHz). Voice "auto" picks the
+engine's English or Spanish agent voice from the text; an explicit voice name picks the engine by its name
+(af_/am_/ef_/em_ = Kokoro, anything with a .onnx file in --voices = Piper). Responses carry x-sample-rate.
+The worker uses a small streaming TTS client pointed at this server (and the OpenAI STT plugin for transcription).
+Run:  python server.py --voices ./voices --kokoro-dir ./kokoro --port 8000
 """
-import argparse, io, json, os, re, sys, time, wave
+import argparse, io, json, os, re, sys, threading, time, wave
 import numpy as np
 from email.parser import BytesParser
 from email.policy import HTTP
@@ -15,7 +18,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 try:
     from piper_tts import PiperVoice
 except ImportError:
-    from piper import PiperVoice
+    try:
+        from piper import PiperVoice
+    except ImportError:
+        PiperVoice = None
 from faster_whisper import WhisperModel
 
 ap = argparse.ArgumentParser()
@@ -23,6 +29,11 @@ ap.add_argument("--voices", default="./voices")
 ap.add_argument("--default-voice", default="en_US-lessac-medium")
 ap.add_argument("--whisper", default="tiny", help="multilingual tiny for speed; use base if accuracy slips. *.en is English only")
 ap.add_argument("--es-voice", default="es_MX-ald-medium", help="Piper voice used for Spanish replies when the request voice is 'auto'")
+ap.add_argument("--tts", default=os.environ.get("TTS_ENGINE", "kokoro"), choices=["kokoro", "piper"], help="engine used for voice 'auto'")
+ap.add_argument("--kokoro-dir", default=os.environ.get("KOKORO_DIR", "./kokoro"), help="dir with kokoro-v1.0.onnx (or kokoro-v1.0.int8.onnx) and voices-v1.0.bin")
+ap.add_argument("--kokoro-model", default=os.environ.get("KOKORO_MODEL", "kokoro-v1.0.onnx"))
+ap.add_argument("--kokoro-en", default=os.environ.get("KOKORO_EN", "af_heart"), help="English agent voice")
+ap.add_argument("--kokoro-es", default=os.environ.get("KOKORO_ES", "ef_dora"), help="Spanish agent voice")
 ap.add_argument("--port", type=int, default=8000)
 args = ap.parse_args()
 
@@ -35,9 +46,69 @@ def voice(name):
     if name not in voices:
         voices[name] = PiperVoice.load(os.path.join(args.voices, f"{name}.onnx"))
     return voices[name]
-voice(args.default_voice)
-if os.path.exists(os.path.join(args.voices, f"{args.es_voice}.onnx")):
-    voice(args.es_voice)
+
+# Kokoro-82M (kokoro-onnx, CPU). One engine object for every voice; a lock keeps concurrent requests from fighting over the cores.
+KOKORO_PREFIXES = ("af_", "am_", "bf_", "bm_", "ef_", "em_")
+kokoro = None
+kokoro_lock = threading.Lock()
+KOKORO_SR = 24000
+if args.tts == "kokoro" or os.environ.get("KOKORO_LAZY") != "1":
+    try:
+        from kokoro_onnx import Kokoro
+        _m = os.path.join(args.kokoro_dir, args.kokoro_model)
+        if os.path.exists(_m): kokoro = Kokoro(_m, os.path.join(args.kokoro_dir, "voices-v1.0.bin"))
+    except ImportError:
+        pass
+if args.tts == "kokoro" and kokoro is None:
+    sys.exit("kokoro-onnx or its model files are missing (pip install kokoro-onnx; see README), or start with --tts piper")
+if PiperVoice is not None and os.path.exists(os.path.join(args.voices, f"{args.default_voice}.onnx")):
+    voice(args.default_voice)
+    if os.path.exists(os.path.join(args.voices, f"{args.es_voice}.onnx")):
+        voice(args.es_voice)
+
+class Engine:
+    """One resolved voice: how to synthesize a chunk of text and at what sample rate."""
+    def __init__(self, name):
+        self.name = name
+        self.kokoro = name.startswith(KOKORO_PREFIXES)
+        if self.kokoro:
+            self.sr = KOKORO_SR; self.lang = "es" if name[0] == "e" else ("en-gb" if name[0] == "b" else "en-us")
+        else:
+            self.v = voice(name); self.sr = self.v.config.sample_rate
+    def synth(self, text):
+        """Yield s16le mono PCM chunks."""
+        if self.kokoro:
+            with kokoro_lock:
+                x, _ = kokoro.create(speak_text(text, self.lang), voice=self.name, speed=1.0, lang=self.lang)
+            yield (np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes()
+        else:
+            for c in self.v.synthesize(text): yield c.audio_int16_bytes
+
+def money_words(m, lang):
+    d, c = m.group(1).replace(",", ""), m.group(2)
+    if lang == "es": return f"{d} dólares" + (f" con {int(c)} centavos" if c and int(c) else "")
+    return f"{d} dollars" + (f" and {int(c)} cents" if c and int(c) else "")
+
+def speak_text(text, lang):
+    """Small spoken-form fixes for Kokoro: prices and order numbers."""
+    text = re.sub(r"\$(\d[\d,]*)(?:\.(\d{2}))?", lambda m: money_words(m, lang), text)
+    text = re.sub(r"#\s*(\d+)", (r"número \1" if lang == "es" else r"number \1"), text)
+    return text.replace("&", " and " if lang != "es" else " y ")
+
+def resolve(name, text):
+    """Voice request -> Engine. 'auto' follows --tts and the text's language."""
+    es = looks_spanish(text)
+    if name in ("auto", "", None):
+        if args.tts == "kokoro": name = args.kokoro_es if es else args.kokoro_en
+        else: name = args.es_voice if es else args.default_voice
+    elif not name.startswith(KOKORO_PREFIXES) and not os.path.exists(os.path.join(args.voices, f"{name}.onnx")):
+        name = args.kokoro_en if args.tts == "kokoro" else args.default_voice
+    return get_engine(name)
+
+engines = {}
+def get_engine(name):
+    if name not in engines: engines[name] = Engine(name)
+    return engines[name]
 
 ES_WORDS = {"el","la","los","las","un","una","unos","unas","de","con","y","para","por","que","es","en","su","le","hola","gracias","pedido","quiero","quisiera","grande","pequena","pequeña","si","sí","listo","algo","mas","más","aqui","aquí","favor","todo","eso","tu","ud","usted","enviamos","llamar","llamada","bienvenido"}
 def looks_spanish(text):
@@ -66,14 +137,34 @@ def sentences(text):
 cache: dict[tuple[str, str], bytes] = {}
 last_lang = "en"
 
-def synth_chunks(v, text):
-    key = (getattr(v, "config", None) and None)
-    return (c.audio_int16_bytes for c in v.synthesize(text))
+HEAD = re.compile(r"^([^,:;]{2,80}[,:;])\s+(.+)$", re.S)
+FIRST_WORDS = int(os.environ.get("KOKORO_FIRST_WORDS", "5"))  # first audible chunk is about this long
+BREAK_BEFORE = {"with", "and", "for", "of", "to", "or", "y", "con", "de", "para", "que", "o"}
+def lead_split(piece):
+    """Split off a short first chunk (~FIRST_WORDS words), preferably before a preposition/conjunction."""
+    w = piece.split()
+    if len(w) <= FIRST_WORDS + 1: return [piece]
+    k = FIRST_WORDS
+    for j in range(FIRST_WORDS + 1, FIRST_WORDS - 2, -1):  # prefer a natural break near the target
+        if j < len(w) and w[j].lower() in BREAK_BEFORE: k = j; break
+    return [" ".join(w[:k]), " ".join(w[k:])]
 
-def pcm(v, text, name):
-    key = (name, text)
+def chunks(text, kokoro_engine):
+    """Sentences; for Kokoro the first sentence is also cut into a short first chunk (after its first clause, "Got it:",
+    or after ~5 words) so the first audio is ready after a short synthesis instead of after the whole sentence.
+    Short lead-ins are cached. Piper is fast enough to run sentence by sentence."""
+    out = []
+    for n, sent in enumerate(sentences(text)):
+        if not (kokoro_engine and n == 0): out.append(sent); continue
+        m = HEAD.match(sent)
+        parts = [m.group(1), m.group(2)] if m and len(sent.split()) > 5 and len(m.group(2).split()) >= 2 else [sent]
+        out += lead_split(parts[0]) + parts[1:]
+    return out
+
+def pcm(e, text):
+    key = (e.name, text)
     if key in cache: return cache[key]
-    out = b"".join(c.audio_int16_bytes for c in v.synthesize(text))
+    out = b"".join(e.synth(text))
     if len(text) < 240: cache[key] = out  # short, reusable phrases only
     return out
 
@@ -84,7 +175,9 @@ class H(BaseHTTPRequestHandler):
         b = json.dumps(obj).encode()
         self.send_response(code); self.send_header("content-type", "application/json"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
-        self._json(200, {"ok": True, "voices": sorted(f[:-5] for f in os.listdir(args.voices) if f.endswith(".onnx")), "cache": len(cache)})
+        self._json(200, {"ok": True, "tts": args.tts, "sampleRate": KOKORO_SR if args.tts == "kokoro" else get_engine(args.default_voice).sr,
+                         "agentVoices": {"en": args.kokoro_en, "es": args.kokoro_es} if args.tts == "kokoro" else {"en": args.default_voice, "es": args.es_voice},
+                         "voices": sorted(f[:-5] for f in os.listdir(args.voices) if f.endswith(".onnx")) if os.path.isdir(args.voices) else [], "cache": len(cache)})
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("content-length", 0)))
         t = time.perf_counter()
@@ -118,14 +211,11 @@ class H(BaseHTTPRequestHandler):
             return self._json(200, {"text": text, "language": lang})
         if self.path.endswith("/audio/speech"):
             req = json.loads(body or b"{}")
-            name = req.get("voice", args.default_voice)
-            if name == "auto": name = args.es_voice if looks_spanish(req.get("input", "")) else args.default_voice
-            v = voice(name)
             text = req.get("input", "") or ""
-            sr = v.config.sample_rate
-            stream = req.get("stream", True)
+            e = resolve(req.get("voice", "auto"), text)
+            name, sr = e.name, e.sr
             if req.get("response_format") == "wav":
-                out = pcm(v, text, name)
+                out = pcm(e, text)
                 buf = io.BytesIO()
                 with wave.open(buf, "wb") as w:
                     w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(out)
@@ -133,37 +223,39 @@ class H(BaseHTTPRequestHandler):
                 sys.stderr.write(f"[voice-local] tts {1000*(time.perf_counter()-t):.0f} ms, {len(out)} bytes wav\n")
                 self.send_response(200); self.send_header("content-type", "audio/wav"); self.send_header("content-length", str(len(out))); self.end_headers(); self.wfile.write(out)
                 return
-            # Stream Piper chunks (and sentence 1 first) so the worker can start playback on TTFB.
+            # Stream chunks (sentence by sentence, short lead-in first) so the worker can start playback on TTFB.
             self.send_response(200)
             self.send_header("content-type", "application/octet-stream")
             self.send_header("x-sample-rate", str(sr))
-            self.send_header("x-piper-voice", name)
+            self.send_header("x-tts-voice", name)
+            self.send_header("x-tts-engine", "kokoro" if e.kokoro else "piper")
             self.end_headers()
             nbytes, first = 0, None
-            key_parts = []
-            for i, sent in enumerate(sentences(text)):
+            for sent in chunks(text, e.kokoro):
                 hit = cache.get((name, sent))
                 if hit is not None:
-                    self.wfile.write(hit); self.wfile.flush(); nbytes += len(hit); key_parts.append((name, sent, True))
+                    self.wfile.write(hit); self.wfile.flush(); nbytes += len(hit)
                     if first is None: first = 1000*(time.perf_counter()-t)
                     continue
                 buf = bytearray()
-                for c in v.synthesize(sent):
-                    b = c.audio_int16_bytes
+                for b in e.synth(sent):
                     buf += b; nbytes += len(b)
                     self.wfile.write(b); self.wfile.flush()
                     if first is None: first = 1000*(time.perf_counter()-t)
                 if len(sent) < 240: cache[(name, sent)] = bytes(buf)
-            sys.stderr.write(f"[voice-local] tts ttfb {first or 0:.0f} ms, total {1000*(time.perf_counter()-t):.0f} ms, {nbytes} bytes voice={name}\n")
+            sys.stderr.write(f"[voice-local] tts ttfb {first or 0:.0f} ms, total {1000*(time.perf_counter()-t):.0f} ms, {nbytes} bytes voice={name} engine={'kokoro' if e.kokoro else 'piper'}\n")
             return
         self._json(404, {"error": "not found"})
 
 # Keep the model warm so the first real turn isn't a cold start.
 _ = list(whisper_tiny.transcribe(np.zeros(8000, np.float32), language="en", beam_size=1, without_timestamps=True)[0])
 _ = list(whisper_base.transcribe(np.zeros(8000, np.float32), language="es", beam_size=1, without_timestamps=True)[0])
-pcm(voice(args.default_voice), "Okay.", args.default_voice)
-if os.path.exists(os.path.join(args.voices, f"{args.es_voice}.onnx")):
-    pcm(voice(args.es_voice), "Listo.", args.es_voice)
+WARM = {"en": ["Okay.", "Got it:", "Anything else, or should I place the order?", "Is that right?", "Sorry, could you say that again?", "Sure, connecting you to someone at the restaurant now."],
+        "es": ["Listo.", "Anotado:", "¿Algo más, o hago el pedido?", "¿Es correcto?", "Perdón, ¿puede repetirlo?", "De acuerdo."]}
+for lang, phrases in WARM.items():
+    e = resolve("auto", phrases[-1] if lang == "es" else "Okay.")
+    for ph in phrases: pcm(e, ph)
 
-print(f"voice-local on :{args.port} (whisper tiny/en + base/es, piper {args.default_voice} @ {voice(args.default_voice).config.sample_rate} Hz, stream+cache)", flush=True)
+_d = resolve("auto", "Okay.")
+print(f"voice-local on :{args.port} (whisper tiny/en + base/es, tts {args.tts}: {resolve('auto','Okay.').name} / {resolve('auto','Hola, gracias por llamar.').name} @ {_d.sr} Hz, stream+cache)", flush=True)
 ThreadingHTTPServer(("127.0.0.1", args.port), H).serve_forever()

@@ -1,2 +1,3 @@
 faster-whisper
-piper-tts
+kokoro-onnx            # default TTS (Kokoro-82M, CPU); download kokoro-v1.0.onnx + voices-v1.0.bin, see README
+piper-tts               # optional: --tts piper
