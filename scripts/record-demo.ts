@@ -184,6 +184,18 @@ await cap(`URL → approved menu → order in the kitchen: <b>${importSecs} s</b
 await into("tickets"); await sleep(4000);
 await js("window.__hideTimer()");
 
+// Hard voice evals (noise, barge-in, mind changes, accents) from reports/hard-evals-<path>.json, if present.
+const hardRows = () => {
+  const f = (p: string) => { try { return JSON.parse(readFileSync(`/workspace/owner-clone/reports/hard-evals-${p}.json`, "utf8")).rows as any[]; } catch { return null; } };
+  const pct = (a: number[], q: number) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
+  const line = (label: string, rows: any[] | null) => {
+    if (!rows) return "";
+    const v = rows.flatMap((r) => r.v2vMs ?? []);
+    return `<tr><td>${label}</td><td><b>${rows.filter((r) => r.orderOk).length}/${rows.length}</b> orders right</td><td>${rows.filter((r) => r.safe).length}/${rows.length} safe</td><td>voice-to-voice p50 ${(pct(v, 0.5) / 1000).toFixed(1)} s</td></tr>`;
+  };
+  const body = line("Hard voice calls, local path", f("local")) + line("Hard voice calls, Gemini (subset)", f("gemini"));
+  return body ? `<table style="border-collapse:collapse;font-size:24px;margin-top:18px" cellpadding=7>${body}</table>` : "";
+};
 // 6. Evals, before and after
 const ev = (tag: string) => JSON.parse(readFileSync(`/workspace/owner-clone/reports/eval-${tag}.json`, "utf8")).summary;
 const ms = (x: number) => (x >= 1000 ? (x / 1000).toFixed(1) + " s" : x.toFixed(1) + " ms");
@@ -191,7 +203,7 @@ const row = (label: string, s: any) => `<tr><td>${label}</td><td><b>${s.passed}/
 const [b, a, off, on, l] = [ev("before-qwen2.5-3b"), ev("after-qwen2.5-3b"), ev("model-fallback-off-qwen2.5-3b"), ev("model-fallback-on-qwen2.5-3b"), ev("local")];
 await go(card("Evals", `<table style="border-collapse:collapse;font-size:27px" cellpadding=9><tr style="color:#9aa"><td>qwen2.5 3B on CPU</td><td>pass</td><td>order right</td><td>tools right</td><td>turn p50 / p95</td></tr>
 ${row("before fixes (8 scenarios)", b)}${row("after fixes (8)", a)}${row("model alone, +2 Spanish (10)", off)}${row("model + rules fallback (10)", on)}${row("local rules planner (10)", l)}</table>
-<p style="color:#9aa;font-size:22px">English 8 + Spanish 2 scenarios, same scoring every run. The fallback lifts the model's score because the rules finish what it can't.</p>`));
+<p style="color:#9aa;font-size:22px">English 8 + Spanish 2 scenarios, same scoring every run. The fallback lifts the model's score because the rules finish what it can't.</p>${hardRows()}`));
 await cap("Honest numbers: the 3B model alone is far from 8/8. The fixes make wrong orders rare, and the fallback finishes the rest.");
 await sleep(6000);
 

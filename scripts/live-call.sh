@@ -3,7 +3,7 @@
 #   scripts/live-call.sh            # Gemini Live agent if GEMINI_API_KEY is set (in env or .env), else the local path
 #   scripts/live-call.sh local      # force the free local path (faster-whisper + rules/LLM + Kokoro)
 # Prints https://<random>.trycloudflare.com/call?k=<code>. Open it on the phone, tap Call. Ctrl-C stops everything.
-# Recordings: $LIVE_CALL_DIR (default /workspace/open-line-demo/live-calls).
+# Recordings: $LIVE_CALL_DIR (default /workspace/open-line-demo/live-calls). Menu: LIVE_MENU (default: Hearth Pizzeria's public menu page).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TOOLS=${TOOLS:-/workspace/owner-clone-tools}
@@ -23,7 +23,10 @@ curl -s -o /dev/null http://127.0.0.1:7880 || { up livekit "$TOOLS/livekit-serve
 curl -s -o /dev/null http://localhost:8000/v1 || { up speech "$TOOLS/venv/bin/python" voice-local/server.py --voices "$TOOLS/voices" --kokoro-dir "$TOOLS/kokoro" --port 8000; wait_for speech "voice-local on"; }
 if ! curl -s -o /dev/null http://localhost:8787/healthz; then
   up core env DATA_DIR=/workspace/open-line-demo/live-data PORT=8787 node src/server.ts; wait_for core "owner-clone on"
-  curl -s -XPOST localhost:8787/api/onboarding -d '{"source":"fixtures/ember-and-elm.menu.html"}' > /dev/null
+  # Menu: the real Hearth Pizzeria page by default (LIVE_MENU=<url or fixture path> to change); falls back to the bundled fixture.
+  MENU=${LIVE_MENU:-https://hearthpizzeria.com/needham-hearth-pizzeria-food-menu}
+  IMPORTED=$(curl -s -XPOST localhost:8787/api/onboarding -d "{\"source\":\"$MENU\"}" || true)
+  [[ "$IMPORTED" == *'"items":[{'* ]] || { echo "menu import from $MENU failed; using the Ember & Elm fixture"; curl -s -XPOST localhost:8787/api/onboarding -d '{"source":"fixtures/ember-and-elm.menu.html"}' > /dev/null; }
   curl -s -XPOST localhost:8787/api/onboarding/approve > /dev/null
 fi
 if [ "$MODE" = gemini ]; then
