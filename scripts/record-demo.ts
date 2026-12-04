@@ -215,9 +215,10 @@ execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0"
   "-filter_complex", `[0:v]scale=1280:800,fps=15,format=yuv420p[v];${delays};${mixIn}amix=inputs=${clips.length}:normalize=0:duration=longest,apad,aresample=48000[a]`, "-map", "[v]", "-map", "[a]", "-shortest",
   "-c:v", "libx264", "-preset", "veryslow", "-crf", "30", "-tune", "stillimage", "-c:a", "pcm_s16le", mixed]);
 // Two-pass loudnorm (-16 LUFS, true peak <= -1.5 dBTP), a peak limiter as a safety net, then AAC at 192 kbps / 48 kHz.
-// A -66 dB pink-noise bed (inaudible; below 16-bit dither-level hiss) is mixed in after loudnorm: ffmpeg's native AAC encoder
-// is not constant-bitrate on band-limited speech with digital silence (it spent ~100-130 kbps of a 192k target); with the bed it
-// really runs at ~190 kbps. ffprobe's bit_rate is printed and checked below.
+// A -66 dB pink-noise bed (uncorrelated left/right, inaudible next to speech at -16 LUFS) is mixed in after loudnorm, and the
+// speech goes out dual-mono (-3 dB per side, so the stereo loudness stays at -16 LUFS) in a stereo AAC stream: ffmpeg's native AAC encoder does not run constant-bitrate on band-limited
+// speech with digital silence (mono came out at ~100-135 kbps of a 192k target, whatever the noise level); with the bed in stereo
+// it really runs at ~192 kbps. ffprobe's bit_rate is printed below.
 const probe = spawnSync("ffmpeg", ["-i", mixed, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
 const err = String(probe.stderr ?? "");
 const j = err.slice(err.lastIndexOf("{"), err.lastIndexOf("}") + 1);
@@ -227,9 +228,9 @@ try {
   ln = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${p2.input_i}:measured_TP=${p2.input_tp}:measured_LRA=${p2.input_lra}:measured_thresh=${p2.input_thresh}:offset=${p2.target_offset}:linear=true`;
 } catch {}
 const outFile = join(OUT, "demo.mp4");
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1",
-  "-filter_complex", `[0:a]${ln},alimiter=limit=0.89:level=disabled[v];[1:a]volume=-66dB[n];[v][n]amix=inputs=2:normalize=0:duration=first,aresample=48000[a]`,
-  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "1", "-movflags", "+faststart", outFile]);
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1:seed=1", "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1:seed=2",
+  "-filter_complex", `[0:a]${ln},alimiter=limit=0.89:level=disabled,aresample=48000,pan=stereo|c0=0.7071*c0|c1=0.7071*c0[v];[1:a]volume=-66dB[n1];[2:a]volume=-66dB[n2];[n1][n2]amerge=inputs=2[n];[v][n]amix=inputs=2:normalize=0:duration=first[a]`,
+  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", outFile]);
 const abr = Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=bit_rate", "-of", "csv=p=0", outFile], { encoding: "utf8" }).trim());
 const ebu = String(spawnSync("ffmpeg", ["-i", outFile, "-af", "ebur128=peak=true", "-f", "null", "-"], { encoding: "utf8" }).stderr ?? "");
 const sum = ebu.slice(ebu.lastIndexOf("Summary:"));

@@ -162,11 +162,16 @@ def chunks(text, kokoro_engine):
     return out
 
 def pcm(e, text):
-    key = (e.name, text)
-    if key in cache: return cache[key]
-    out = b"".join(e.synth(text))
-    if len(text) < 240: cache[key] = out  # short, reusable phrases only
-    return out
+    """Whole reply as one PCM blob, built from the same chunks (and the same chunk cache) the streaming path serves,
+    so a re-render for a soundtrack is sample-identical to what was spoken live."""
+    out = []
+    for sent in chunks(text, e.kokoro):
+        hit = cache.get((e.name, sent))
+        if hit is None:
+            hit = b"".join(e.synth(sent))
+            if len(sent) < 240: cache[(e.name, sent)] = hit
+        out.append(hit)
+    return b"".join(out)
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, fmt, *a):
