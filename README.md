@@ -1,4 +1,4 @@
-# owner-clone
+# Open Line
 
 A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
 
