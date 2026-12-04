@@ -7,7 +7,13 @@ import { ZERO_USAGE } from "./util.ts";
 
 export type Draft = { menu: Menu; warnings: string[]; source: string; via: string; usage: Usage; createdAt: string };
 
-const htmlToText = (html: string) =>
+// A "Name - Food Menu" style <title> names the restaurant; titles without a separator are ignored.
+const titleName = (html: string) => {
+  const t = html.match(/<title>([^<]*)/i)?.[1].replace(/&amp;/g, "&").trim() ?? "";
+  const parts = t.split(/\s+[-–—|]\s+/);
+  return parts.length > 1 ? `Restaurant: ${parts[0]}\n` : "";
+};
+const htmlToText = (html: string) => titleName(html) +
   html.replace(/<(script|style|title)[\s\S]*?<\/\1>/gi, "").replace(/<\/(p|li|h\d|div|tr)>|<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ");
 
@@ -16,7 +22,7 @@ const pdfToText = (file: string) => execFileSync("pdftotext", ["-layout", file, 
 /** A file path, an http(s) URL, or either one pointing at a PDF. */
 export async function readSource(source: string): Promise<string> {
   if (/^https?:\/\//.test(source)) {
-    const res = await fetch(source, { signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(source, { signal: AbortSignal.timeout(10_000), headers: { "user-agent": "Mozilla/5.0 (OpenLine menu import)" } });
     if (!res.ok) throw new Error(`fetch ${res.status}`);
     if ((res.headers.get("content-type") ?? "").includes("pdf") || source.toLowerCase().endsWith(".pdf")) {
       const f = join(mkdtempSync(join(tmpdir(), "menu-")), "menu.pdf");
@@ -45,6 +51,8 @@ export function reviewMenu(menu: Menu): string[] {
     if (prices.length > 2 && i.price > median * 3) w.push(`"${i.name}" is $${(i.price / 100).toFixed(2)}, over 3x the ${i.category} median. Typo?`);
     if (i.name === i.name.toUpperCase() && /[A-Z]/.test(i.name)) w.push(`"${i.name}" is all caps.`);
     if (/^[a-z]/.test(i.name)) w.push(`"${i.name}" starts lowercase.`);
+    if (i.name.length > 50 || /\$\d/.test(i.name)) w.push(`"${i.name.slice(0, 50)}…" looks like price text, not a dish name. Remove or rename it.`);
+    if (/^\$/.test(i.category)) w.push(`"${i.name}" sits under "${i.category}", which looks like a price, not a section.`);
     if (seen.has(i.name.toLowerCase())) w.push(`"${i.name}" appears twice.`);
     seen.add(i.name.toLowerCase());
     for (const g of i.groups) if (g.min > 0 && !g.choices.length) w.push(`"${i.name}" requires ${g.name} but has no choices.`);

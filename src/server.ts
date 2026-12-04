@@ -1,3 +1,4 @@
+import { costsPayload } from "./costs.ts";
 import { createServer, type IncomingMessage } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { join, normalize } from "node:path";
@@ -7,7 +8,7 @@ import { money } from "./util.ts";
 const PORT = Number(process.env.PORT ?? 8787);
 const app = createApp({ dataDir: process.env.DATA_DIR ?? join(ROOT, "data"), env: process.env, baseUrl: process.env.BASE_URL ?? `http://localhost:${PORT}` });
 await app.adapters.voice.start(app.handler);
-const costs = readFileSync(join(ROOT, "src/costs.json"), "utf8");
+const costs = JSON.stringify(costsPayload());
 
 const body = (req: IncomingMessage) => new Promise<string>((ok) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); });
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", txt: "text/plain; charset=utf-8", json: "application/json", pdf: "application/pdf" };

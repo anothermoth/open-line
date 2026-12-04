@@ -2,25 +2,39 @@
 // and runs a voice.AgentSession whose tools call the same tool layer as the local agent.
 //   OWNER_CLONE_URL=http://localhost:8787 LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey \
 //   LIVEKIT_API_SECRET=secret LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5:3b node src/voice/worker.ts dev
-// Without LIVEKIT_STT/LIVEKIT_TTS the session runs text-only (lk.chat in, transcription out).
+// Without LIVEKIT_STT/LIVEKIT_TTS/LOCAL_SPEECH_URL the session runs text-only (lk.chat in, transcription out).
+// LOCAL_SPEECH_URL=http://localhost:8000/v1 uses voice-local/server.py: faster-whisper STT and Piper TTS, free and offline,
+// behind the OpenAI audio API shape, so a hosted STT/TTS is a config change.
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
 import * as openai from "@livekit/agents-plugin-openai";
+import * as silero from "@livekit/agents-plugin-silero";
 import { fileURLToPath } from "node:url";
 import { buildLiveKitAgent } from "./livekit-agent.ts";
 import { systemPrompt } from "../local-agent.ts";
+import { toolSpecs } from "../tools.ts";
 
 const API = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
 const post = (path: string, body: unknown) =>
   fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
 export default defineAgent({
+  prewarm: async (proc: any) => { if (process.env.LOCAL_SPEECH_URL) proc.userData.vad = await silero.VAD.load(); },
   entry: async (ctx: JobContext) => {
     await ctx.connect();
     const { callId, reply } = await post("/api/calls", { from: `livekit:${ctx.room.name}` });
     const { menu } = await fetch(API + "/api/state").then((r) => r.json());
-    const agent = buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args));
+    const agent = buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args), toolSpecs(menu));
     const env = process.env;
+    const local = env.LOCAL_SPEECH_URL;
+    const names = menu.items.map((i: any) => i.name).join(", ");
+    const speech = local ? {
+      vad: ctx.proc.userData.vad as any,
+      // Whisper is not streaming: the VAD cuts each utterance and the whole clip is transcribed. The prompt biases it to menu words.
+      stt: new openai.STT({ baseURL: local, apiKey: "none", model: "whisper-1", useRealtime: false, language: "en", prompt: `Pizza order. Menu: ${names}.` } as any),
+      tts: new openai.TTS({ baseURL: local, apiKey: "none", model: "piper", voice: (env.PIPER_VOICE ?? "en_US-lessac-medium") as any, sampleRate: 22050 } as any),
+    } : {};
     const session = new voice.AgentSession({
+      ...speech,
       llm: new openai.LLM({ model: env.LLM_MODEL ?? "qwen2.5:3b", baseURL: env.LLM_BASE_URL ?? "http://localhost:11434/v1", apiKey: env.LLM_API_KEY ?? "none" }),
       ...(env.LIVEKIT_STT ? { stt: env.LIVEKIT_STT as any } : {}),
       ...(env.LIVEKIT_TTS ? { tts: env.LIVEKIT_TTS as any } : {}),
@@ -32,7 +46,7 @@ export default defineAgent({
       if (item?.type === "message") void post(`/api/calls/${callId}/transcript`, { who: item.role === "user" ? "guest" : "agent", text: item.textContent ?? "" }).catch(() => {});
     });
     // Text-only when no TTS is configured: don't wait on audio playout to release transcripts.
-    const textOnly = !env.LIVEKIT_TTS;
+    const textOnly = !env.LIVEKIT_TTS && !local;
     await session.start({
       agent, room: ctx.room,
       ...(textOnly ? { inputOptions: { audioEnabled: !!env.LIVEKIT_STT }, outputOptions: { audioEnabled: false, syncTranscription: false } } : {}),

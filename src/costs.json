@@ -1,26 +1,36 @@
 {
-  "note": "List prices from public pages, fetched 2026-12-03. Estimates, not quotes. Not apples-to-apples: Owner's $699 bundle also includes its website, online ordering, app, loyalty, marketing, Owner POS and support. Excludes hosting, SMS and card processing on this side.",
+  "fetched": "2026-12-03/04",
+  "note": "Public list prices, not quotes. Line by line, like-for-like where both sides offer the item. Owner items we don't build are excluded from both totals and listed separately.",
+  "assumptions": {
+    "minutesPerPhoneOrder": 3,
+    "avgTicketUsd": 35,
+    "why": "Our assumptions, not sourced. They only affect the payments line, which is shown outside the totals."
+  },
   "owner": {
-    "flexMonthly": 249, "flexOrderFeePct": 5,
-    "flatMonthly": 499,
-    "guestSupportFeePct": 5,
     "aiPhoneBundleMonthly": 699, "aiPhoneIncludedMinutes": 150, "aiPhoneOveragePerMin": 0.25,
+    "flexMonthly": 249, "flexOrderFeePct": 5, "flatMonthly": 499, "guestSupportFeePct": 5,
     "sources": {
-      "platform": "https://www.owner.com/pricing",
-      "aiPhone": "https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants"
+      "aiPhone": "https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants",
+      "platform": "https://www.owner.com/pricing"
     }
   },
-  "clone": {
-    "softwareMonthly": 0,
-    "localSimPerMin": 0,
-    "liveKitCloudEstimatePerMin": 0.0479,
-    "liveKitNote": "LiveKit's own pricing-page estimator for a phone call on Build/Ship (agent session + telephony + LLM + STT + TTS). Build plan is $0/mo; Ship starts at $50/mo.",
-    "vapiHostingPerMin": 0.05,
-    "vapiNote": "Vapi usage-only hosting fee; models billed at provider cost on top.",
+  "openLine": {
+    "liveKitShipMonthly": 50,
+    "liveKitAgentMinutesIncluded": 5000, "liveKitAgentPerMin": 0.01,
+    "liveKitInboundMinutesIncluded": 100, "liveKitInboundPerMin": 0.01,
+    "liveKitFreeNumbers": 1, "liveKitNumberMonthly": 1.0,
+    "sttPerMin": 0.0048, "sttModel": "Deepgram Nova-3 (LiveKit Inference, Build/Ship)",
+    "ttsPerMin": 0.018, "ttsModel": "Deepgram Aura-2 (LiveKit Inference, Build/Ship)",
+    "llmPerMin": 0.0029, "llmModel": "Gemini 3.8 Flash (LiveKit Inference per-minute rate)",
+    "geminiTokens": { "model": "gemini-3.8-flash", "inPerM": 0.75, "outPerM": 3.75, "note": "Google list price through 2026-12-31; $1.50 / $7.50 from 2027-01-01." },
+    "vpsMonthlyEur": 5.49, "vpsMonthlyUsdBudget": 10, "vpsNote": "Hetzner Cloud shared Regular Performance, from EUR 5.49/mo excl. VAT. We budget $10/mo to cover VAT and currency.",
+    "stripePct": 2.9, "stripeFixed": 0.30,
     "sources": {
       "liveKit": "https://livekit.com/pricing",
-      "vapi": "https://vapi.ai/pricing",
-      "onboardingMeasured": "restaurant-site-poc/docs/token-costs.json: about $0.0007 per model call (xAI grok-4.20, measured 2026-11-25) for menu edits; full menu import is not yet measured"
+      "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
+      "vps": "https://www.hetzner.com/cloud",
+      "stripe": "https://stripe.com/pricing"
     }
-  }
+  },
+  "excluded": ["Branded website builder and SEO", "Native mobile app", "Marketing automation and loyalty", "Human support / account management", "POS hardware"]
 }

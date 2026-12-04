@@ -58,8 +58,7 @@
   <div id="sms"></div>
 </section>
 <section>
-  <h2>5 · Cost vs Owner.com <b>public list prices</b></h2>
-  <div class="row">AI phone minutes / month <input id="mins" type="number" value="150" style="width:90px" oninput="costs()"></div>
+  <h2>5 · Cost vs Owner.com <b>like-for-like, public list prices</b></h2>
   <div id="cost"></div>
 </section>
 <section style="grid-column:span 2">
@@ -100,15 +99,16 @@ async function send(){const t=$('say').value.trim();if(!t)return;if(!callId)awai
 function q(t){$('say').value=t;send()}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(SR)$('mic').hidden=false;
 function listen(){const r=new SR();r.lang='en-US';r.onresult=e=>{$('say').value=e.results[0][0].transcript;send()};r.start()}
-async function costs(){C=C||await api('/api/costs');const n=Math.max(0,+$('mins').value||0),o=C.owner,c=C.clone;
-  const owner=o.aiPhoneBundleMonthly+Math.max(0,n-o.aiPhoneIncludedMinutes)*o.aiPhoneOveragePerMin;
-  $('cost').innerHTML=`<table><tr><th></th><th class=n>per month</th></tr>
-  <tr><td>Owner AI Phone bundle (${o.aiPhoneIncludedMinutes} min incl., +$${o.aiPhoneOveragePerMin}/min) <a href="${o.sources.aiPhone}" target=_blank>src</a></td><td class=n>${$$(owner)}</td></tr>
-  <tr><td>Owner platform only: Flex $${o.flexMonthly} + ${o.flexOrderFeePct}%/order, or Flat $${o.flatMonthly} <a href="${o.sources.platform}" target=_blank>src</a></td><td class=n>$${o.flexMonthly}–$${o.flatMonthly}</td></tr>
-  <tr><td>This stack, local sim (software license)</td><td class=n>${$$(c.softwareMonthly)}</td></tr>
-  <tr><td>This stack + LiveKit Cloud est. $${c.liveKitCloudEstimatePerMin}/min <a href="${c.sources.liveKit}" target=_blank>src</a></td><td class=n>${$$(n*c.liveKitCloudEstimatePerMin)}</td></tr>
-  <tr><td>Onboarding tokens spent here</td><td class=n>${$$(S.onboardingSpendUsd||0)}</td></tr></table>
-  <p class=muted>${esc(C.note)} LiveKit: ${esc(c.liveKitNote)}</p>`}
+async function costs(){C=C||await api('/api/costs');
+  const v=x=>typeof x==='number'?$$(x):esc(x), t=k=>{const r=C[k];return `<table><tr><th>${r.minutes} AI phone min / month</th><th class=n>Owner</th><th class=n>Open Line</th></tr>`+
+   r.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.owner)}</td><td class=n>${v(l.openLine)}</td></tr>`).join('')+
+   `<tr><td><b>Total, like-for-like lines</b></td><td class=n><b>${$$(r.totals.owner)}</b></td><td class=n><b>${$$(r.totals.openLine)}</b></td></tr>
+   <tr class=muted><td>Payments, outside totals</td><td class=n>${$$(r.payments.ownerGuestFee)} guest fee</td><td class=n>${$$(r.payments.openLineStripe)} Stripe</td></tr></table>
+   <p class=muted>${esc(r.payments.note)}</p>`};
+  $('cost').innerHTML=t('at150')+t('at1000')+`<p class=muted>Not offered here, so excluded from both: ${esc(C.excluded.join(', '))}. ${esc(C.note)} Sources:
+   <a href="${C.owner.sources.aiPhone}" target=_blank>Owner AI Phone</a>, <a href="${C.owner.sources.platform}" target=_blank>Owner pricing</a>,
+   <a href="${C.openLine.sources.liveKit}" target=_blank>LiveKit</a>, <a href="${C.openLine.sources.gemini}" target=_blank>Gemini</a>,
+   <a href="${C.openLine.sources.stripe}" target=_blank>Stripe</a>, <a href="${C.openLine.sources.vps}" target=_blank>Hetzner</a>. Onboarding tokens spent here: ${$$(S.onboardingSpendUsd||0)}.</p>`}
 refresh().then(costs); setInterval(refresh,4000);
 </script>
 </body></html>

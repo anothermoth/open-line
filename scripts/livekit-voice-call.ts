@@ -1,0 +1,94 @@
+// Spoken caller for the LiveKit path. Synthesizes each line with a second local Piper voice, publishes it as a
+// microphone track, and records the agent's audio. Measures voice-to-voice latency: end of caller audio to the
+// first audible agent audio. Writes a call recording (both sides on one timeline) to CALL_WAV.
+//   LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita" "that's all" "yes"
+import { AccessToken, AgentDispatchClient } from "livekit-server-sdk";
+import { Room, RoomEvent, AudioSource, AudioFrame, AudioStream, LocalAudioTrack, TrackPublishOptions, TrackSource, TrackKind } from "@livekit/rtc-node";
+import { writeFileSync } from "node:fs";
+
+const url = process.env.LIVEKIT_URL ?? "ws://127.0.0.1:7880";
+const key = process.env.LIVEKIT_API_KEY ?? "devkey", secret = process.env.LIVEKIT_API_SECRET ?? "secret";
+const speech = process.env.LOCAL_SPEECH_URL ?? "http://localhost:8000/v1";
+const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-medium";
+const lines = process.argv.slice(2);
+const SR = 48000, PIPER_SR = 22050, me = "guest-15550100123";
+const timeline = new Float32Array(SR * 600);
+const t0 = performance.now(), at = () => Math.floor(((performance.now() - t0) / 1000) * SR);
+let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0;
+
+async function synth(text: string): Promise<Int16Array> {
+  const r = await fetch(`${speech}/audio/speech`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "piper", voice: voiceName, input: text, response_format: "pcm" }) });
+  const b = Buffer.from(await r.arrayBuffer());
+  return new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1);
+}
+function mix(pcm: Int16Array, rate: number, start: number) {
+  const n = Math.floor((pcm.length * SR) / rate);
+  for (let i = 0; i < n && start + i < timeline.length; i++) timeline[start + i] += pcm[Math.floor((i * rate) / SR)] / 32768;
+  end = Math.max(end, start + n);
+}
+
+const roomName = `voice-${Date.now()}`;
+await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, "owner-clone");
+const tok = new AccessToken(key, secret, { identity: me });
+tok.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+const room = new Room();
+const said: string[] = [];
+room.registerTextStreamHandler("lk.transcription", async (reader, from) => {
+  const text = (await reader.readAll()).trim();
+  if (text) said.push(`${from.identity === me ? "heard caller" : "agent"}: ${text}`);
+});
+room.on(RoomEvent.TrackSubscribed, async (track) => {
+  if (track.kind !== TrackKind.KIND_AUDIO) return;
+  for await (const f of new AudioStream(track, SR, 1) as any) {
+    const frame: AudioFrame = f.frame ?? f;
+    const start = at();
+    let loud = false;
+    for (let i = 0; i < frame.data.length; i++) if (Math.abs(frame.data[i]) > 600) { loud = true; break; }
+    mix(frame.data, SR, start);
+    if (loud) { lastAgentAudio = performance.now(); if (markEnd && firstAgentAfter === Infinity) firstAgentAfter = performance.now(); }
+  }
+});
+await room.connect(url, await tok.toJwt(), { autoSubscribe: true, dynacast: false });
+const source = new AudioSource(PIPER_SR, 1);
+await room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("mic", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
+for (let i = 0; i < 60 && !room.remoteParticipants.size; i++) await new Promise((r) => setTimeout(r, 500));
+console.log(`room ${roomName}: agent joined = ${room.remoteParticipants.size > 0}`);
+
+const chunk = PIPER_SR / 100; // 10 ms frames
+async function speak(pcm: Int16Array) {
+  mix(pcm, PIPER_SR, at());
+  for (let i = 0; i < pcm.length; i += chunk) {
+    const part = new Int16Array(chunk); part.set(pcm.subarray(i, i + chunk));
+    await source.captureFrame(new AudioFrame(part, PIPER_SR, 1, chunk));
+  }
+}
+const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), PIPER_SR, 1, chunk)); };
+const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
+
+await silence(1000);
+await quietFor(1200, 15000); // let the greeting finish
+const results: { line: string; v2vMs: number | null }[] = [];
+for (const line of lines) {
+  const pcm = await synth(line);
+  firstAgentAfter = Infinity; markEnd = 0;
+  await speak(pcm);
+  markEnd = performance.now();
+  await quietFor(1500, Number(process.env.REPLY_TIMEOUT_MS ?? 90000));
+  const v2v = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - markEnd);
+  results.push({ line, v2vMs: v2v });
+  console.log(`caller: ${line}   [voice-to-voice ${v2v ?? "no reply"} ms]`);
+}
+await silence(500);
+for (const s of said) console.log("  " + s);
+if (process.env.CALL_WAV) {
+  const pcm = Buffer.alloc(end * 2);
+  for (let i = 0; i < end; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(timeline[i] * 32767))), i * 2);
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  writeFileSync(process.env.CALL_WAV, Buffer.concat([h, pcm]));
+  console.log(`recording: ${process.env.CALL_WAV} (${(end / SR).toFixed(1)} s)`);
+}
+console.log(JSON.stringify({ room: roomName, results }));
+await room.disconnect();
+process.exit(0);

@@ -23,10 +23,39 @@ export function parseMenuText(text: string): Menu {
     const cm = c.match(CHOICE);
     return cm ? { id: slug(cm[1]), name: cm[1], price: cents(cm[2]) } : { id: slug(c), name: c, price: 0 };
   });
+  let prev = "", prevCategory = category;
+  const cleanName = (n: string) => n.replace(/\s*\((?:V|GF|VG|V,\s*GF)\*?\)\s*$/i, "").trim();
+  const sizeItem = (name: string, sizes: [string, number][]) => {
+    const base = Math.min(...sizes.map(([, p]) => p));
+    const choices = sizes.map(([n, p]) => ({ id: slug(n), name: n, price: p - base }));
+    last = { id: slug(name), name, category: prevCategory, price: base, groups: [{ id: "size", name: "Size", min: 1, max: 1, choices }], available: true };
+    menu.items.push(last);
+  };
   for (const raw of lines) {
     const line = raw.replace(/\s{2,}/g, " ");
-    if (!menu.restaurant.name) { menu.restaurant.name = line; continue; }
     let m: RegExpMatchArray | null;
+    if ((m = line.match(/^restaurant:\s*(.+)$/i))) { menu.restaurant.name = m[1]; continue; }
+    if (!menu.restaurant.name) { menu.restaurant.name = line; continue; }
+    // "Name" then "Small $13.00 | Medium $17.00 | Large $21.00 • description" (a common web-menu layout)
+    const head = line.split("•")[0];
+    const ladder = [...head.matchAll(/\b(Small|Medium|Large|X-?Large|Personal)\s*\$(\d+(?:\.\d{1,2})?)/gi)];
+    if (ladder.length >= 2 && /^(Small|Medium|Large|X-?Large|Personal)\b/i.test(head) && prev && !/\$/.test(prev)) {
+      sizeItem(cleanName(prev), ladder.map((x) => [x[1][0].toUpperCase() + x[1].slice(1).toLowerCase(), cents(x[2])]));
+      category = prevCategory; prev = ""; continue;
+    }
+    // "Name" then a price-only line: "$21.00", or "$15.00/Side" followed by "$17.00/Full"
+    if ((m = line.match(/^\$(\d+(?:\.\d{1,2})?)(?:\s*\/\s*([A-Za-z]+))?$/))) {
+      if (m[2] && last && last.groups[0]?.id === "size" && prev === "") {
+        const g = last.groups[0]; const p = cents(m[1]);
+        if (p >= last.price) { g.choices.push({ id: slug(m[2]), name: m[2], price: p - last.price }); continue; }
+      }
+      if (prev && !/\$/.test(prev)) {
+        if (m[2]) sizeItem(cleanName(prev), [[m[2], cents(m[1])]]);
+        else { last = { id: slug(cleanName(prev)), name: cleanName(prev), category: prevCategory, price: cents(m[1]), groups: [], available: true }; menu.items.push(last); }
+        category = prevCategory; prev = ""; continue;
+      }
+      continue;
+    }
     if ((m = line.match(/^phone:\s*(.+)$/i))) { menu.restaurant.phone = m[1]; continue; }
     if ((m = line.match(/^hours:\s*(.+)$/i))) { menu.restaurant.hours.push(m[1]); continue; }
     if ((m = line.match(GROUP))) {
@@ -44,11 +73,20 @@ export function parseMenuText(text: string): Menu {
     if ((m = line.match(ITEM))) {
       last = { id: slug(m[1]), name: m[1], category, price: cents(m[2]), groups: [], available: true };
       menu.items.push(last);
+      prev = "";
       continue;
     }
+    // A description under an item ("Tomato sauce, mozzarella...") is not a heading or the next item's name.
+    if (last && (/[,.;!]/.test(line) || line.length > 45)) { prev = ""; continue; }
+    if (/[,.;!•|]/.test(line) && line.length > 45) { prev = ""; continue; }
+    prevCategory = category;
     category = line.replace(/^#+\s*/, "");
+    prev = line;
     last = undefined;
   }
+  // Later sections (catering, gluten-free) often repeat names; keep the first, which is the regular menu.
+  const seen = new Set<string>();
+  menu.items = menu.items.filter((i) => !seen.has(i.id) && !!seen.add(i.id));
   return menu;
 }
 
