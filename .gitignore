@@ -4,3 +4,4 @@ data/
 !.env.example
 node_modules/
 PLAN.md
+__pycache__/

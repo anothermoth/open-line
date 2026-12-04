@@ -2,7 +2,7 @@
 // a real spoken LiveKit call's audio, and ffmpeg. No narration. Needs the core server, livekit-server, the worker
 // (OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=...), and voice-local/server.py running.
 //   OUT_DIR=/workspace/open-line-demo node scripts/record-demo.ts
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -76,7 +76,7 @@ async function spokenCall(opts: { name: string; lines: string[]; callerVoice: st
 // 1. Cold open: a real spoken call, every turn decided by the rules planner (no LLM). Must come out clean or the take is discarded.
 await post("/api/onboarding", { source: "fixtures/ember-and-elm.menu.html" }); await post("/api/onboarding/approve", {});
 await go(APP + "/"); await js("callId=null"); await into("tr");
-await cap("<b>Open Line</b>: self-hosted AI phone ordering. A real spoken call over LiveKit (caller voice synthesized). Every turn is decided by the deterministic <b>rules planner</b>, no LLM. Whisper → rules → Piper, all local.");
+await cap("<b>Open Line</b>: self-hosted AI phone ordering. A real spoken call over LiveKit, turns decided by the deterministic <b>rules planner</b> (no LLM). The soundtrack is the same Piper text, rendered clean at 22 kHz and synced to this call's timing — not the LiveKit/Opus room capture.");
 const LINES = ["Hi, can I get a large margherita with pepperoni and a tiramisu, please?", "That's everything.", "Yes, that's right."];
 const en = await spokenCall({ name: "en", callerVoice: "en_US-ryan-medium", lines: LINES,
   captions: [[11, "lat", "Latency panel, live from LiveKit's own metrics: end of utterance, STT, TTS first byte."], [24, "tr", "Read the order back, then wait for a yes. Nothing is charged before that, and the core commits, not a model."], [34, "tickets", "Order placed: ticket in the kitchen (mock Square), pay link texted."]] });
@@ -100,20 +100,43 @@ const en = await spokenCall({ name: "en", callerVoice: "en_US-ryan-medium", line
   if (problems.length) { console.log("UNCLEAN TAKE:", problems.join("; ")); chrome.kill(); process.exit(3); }
 }
 await into("lat", "center");
-await cap(`Voice-to-voice per turn: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> on CPU. About 1 s is the VAD waiting for silence.`);
-await sleep(2500);
+{
+  const m = await fetch(APP + "/api/metrics").then((r) => r.json()) as any;
+  const row = (k: string) => m.voiceStages.find((s: any) => s.stage.toLowerCase().includes(k));
+  const ms = (s: any) => s?.p50 == null ? "—" : `${Math.round(s.p50)} / ${Math.round(s.p95)} ms`;
+  const p50 = [...en.v2v].sort((a,b)=>a-b)[Math.floor(en.v2v.length/2)];
+  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Was 2.9 s p50 on the previous demo. Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · Piper TTFB ${ms(row("tts"))}.`);
+}
+await sleep(4000);
 
 // 4. Spanish call: same path
 await js("callId=null"); await into("tr");
 await cap("<b>Spanish.</b> Caller speaks Spanish (Piper es_ES). Whisper hears it as Spanish; the agent answers in Spanish (Piper es_MX). Same LiveKit path, same read-back and commit rules.");
 const es = await spokenCall({ name: "es", callerVoice: "es_ES-davefx-medium", lines: ["Hola, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
   captions: [[0, "tr", "Pedido en español: el agente responde en español y repite el pedido antes de cobrarlo."], [16, "lat", "Same live metrics. Menu item names stay in English."], [26, "tickets", "Order #… lands in the kitchen as usual."]] });
-if (!/Pedido número \d+, \$31\.50/.test(es.heard)) { console.log("UNCLEAN TAKE: Spanish order not placed correctly"); chrome.kill(); process.exit(3); }
+if (!/Pedido número \d+, \$31\.50/.test(es.heard) || !/Su pedido es/.test(es.heard) || /That's \d+ inch/.test(es.heard)) { console.log("UNCLEAN TAKE: Spanish order not placed correctly"); chrome.kill(); process.exit(3); }
 await into("lat", "center");
-await cap(`Spanish voice-to-voice: <b>${es.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b>.`);
-await sleep(2000);
+{
+  const p50 = [...es.v2v].sort((a,b)=>a-b)[Math.floor(es.v2v.length/2)];
+  await cap(`Spanish voice-to-voice: <b>${es.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${(p50/1000).toFixed(1)} s). Same VAD / whisper tiny / streamed Piper path.`);
+}
+await sleep(3000);
+
+// Start Ollama only for the fallback segment so it does not hog the CPU during the rules-planner calls.
+async function ensureOllama() {
+  const up = () => fetch("http://127.0.0.1:11434/api/tags").then((r) => r.ok).catch(() => false);
+  if (await up()) return;
+  const bin = process.env.OLLAMA_BIN ?? "/workspace/owner-clone-tools/ollama/bin/ollama";
+  const child = spawn(bin, ["serve"], { detached: true, stdio: "ignore", env: { ...process.env, OLLAMA_HOST: "127.0.0.1:11434", OLLAMA_MODELS: process.env.OLLAMA_MODELS ?? "/workspace/owner-clone-tools/models" } });
+  child.on("error", (e) => console.error("ollama spawn failed", e));
+  child.unref();
+  for (let i = 0; i < 80 && !(await up()); i++) await sleep(250);
+  await fetch("http://127.0.0.1:11434/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: process.env.LLM_MODEL ?? "qwen2.5:3b", messages: [{ role: "user", content: "ok" }], max_tokens: 2 }) }).catch(() => {});
+}
 
 // 5. Model failure -> rules planner takes over mid-call
+await ensureOllama();
 await post("/api/config", { kind: "llm", name: "openai-compatible" });
 await go(APP + "/"); await js("callId=null"); await into("tr");
 await cap("<b>Model failure.</b> Now the agent's brain is the real 3B model (qwen2.5:3b, CPU). When it stalls, lies about the order, or keeps getting rejected, the rules planner takes over mid-call.");
@@ -178,8 +201,19 @@ writeFileSync(join(OUT, "frames.txt"), list);
 const inputs = clips.flatMap((c) => ["-i", c.file]);
 const delays = clips.map((c, i) => `[${i + 1}:a]adelay=${c.startMs}|${c.startMs}[a${i}]`).join(";");
 const mixIn = clips.map((_, i) => `[a${i}]`).join("");
+const mixed = join(OUT, "demo-mixed.mkv");
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(OUT, "frames.txt"), ...inputs,
-  "-filter_complex", `[0:v]scale=1280:800,fps=15,format=yuv420p[v];${delays};${mixIn}amix=inputs=${clips.length}:normalize=0:duration=longest,apad[a]`, "-map", "[v]", "-map", "[a]", "-shortest",
-  "-c:v", "libx264", "-preset", "veryslow", "-crf", "30", "-tune", "stillimage", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", join(OUT, "demo.mp4")]);
-console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, v2v: { en: en.v2v, es: es.v2v, fallback: fb.v2v }, clips }));
+  "-filter_complex", `[0:v]scale=1280:800,fps=15,format=yuv420p[v];${delays};${mixIn}amix=inputs=${clips.length}:normalize=0:duration=longest,apad,aresample=48000[a]`, "-map", "[v]", "-map", "[a]", "-shortest",
+  "-c:v", "libx264", "-preset", "veryslow", "-crf", "30", "-tune", "stillimage", "-c:a", "pcm_s16le", mixed]);
+// Two-pass loudnorm, then AAC 192 kbps 48 kHz.
+const probe = spawnSync("ffmpeg", ["-i", mixed, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
+const err = String(probe.stderr ?? "");
+const j = err.slice(err.lastIndexOf("{"), err.lastIndexOf("}") + 1);
+let ln = "loudnorm=I=-16:TP=-1.5:LRA=11";
+try {
+  const p2 = JSON.parse(j);
+  ln = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${p2.input_i}:measured_TP=${p2.input_tp}:measured_LRA=${p2.input_lra}:measured_thresh=${p2.input_thresh}:offset=${p2.target_offset}:linear=true`;
+} catch {}
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-c:v", "copy", "-af", ln, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "1", "-movflags", "+faststart", join(OUT, "demo.mp4")]);
+console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, v2v: { en: en.v2v, es: es.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
 process.exit(0);

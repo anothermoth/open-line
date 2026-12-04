@@ -9,7 +9,25 @@ import { writeFileSync } from "node:fs";
 const url = process.env.LIVEKIT_URL ?? "ws://127.0.0.1:7880";
 const key = process.env.LIVEKIT_API_KEY ?? "devkey", secret = process.env.LIVEKIT_API_SECRET ?? "secret";
 const speech = process.env.LOCAL_SPEECH_URL ?? "http://localhost:8000/v1";
-const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-medium";
+const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-high";
+const agentVoice = process.env.AGENT_VOICE ?? "auto";
+const HIGH: Record<string, string> = {
+  "en_US-ryan-medium": "en_US-ryan-high",
+  "en_US-lessac-medium": "en_US-lessac-high",
+  "en_US-ryan-high": "en_US-ryan-high",
+  "en_US-lessac-high": "en_US-lessac-high",
+  "es_MX-ald-medium": "es_MX-claude-high",
+  "es_MX-claude-high": "es_MX-claude-high",
+  auto: "auto-high",
+};
+function soundtrackVoice(live: string, text = "") {
+  if (process.env.SOUNDTRACK_VOICE) return process.env.SOUNDTRACK_VOICE;
+  if (live === "auto" || live === "auto-high") {
+    const es = /[¿¡ñáéíóúü]/i.test(text) || (text.toLowerCase().match(/(hola|quisiera|pedido|gracias|correcto|todo|grande)/g)?.length ?? 0) >= 1;
+    return es ? "es_MX-claude-high" : "en_US-lessac-high";
+  }
+  return HIGH[live] ?? live;
+}
 const lines = process.argv.slice(2);
 const SR = 48000, PIPER_SR = 22050, me = "guest-15550100123";
 const timeline = new Float32Array(SR * 600);
@@ -17,8 +35,8 @@ console.log("T0", Date.now());
 const t0 = performance.now(), at = () => Math.floor(((performance.now() - t0) / 1000) * SR);
 let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0;
 
-async function synth(text: string): Promise<Int16Array> {
-  const r = await fetch(`${speech}/audio/speech`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "piper", voice: voiceName, input: text, response_format: "pcm" }) });
+async function synth(text: string, voice = voiceName): Promise<Int16Array> {
+  const r = await fetch(`${speech}/audio/speech`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "piper", voice, input: text, response_format: "pcm", stream: false }) });
   const b = Buffer.from(await r.arrayBuffer());
   return new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1);
 }
@@ -45,7 +63,6 @@ room.on(RoomEvent.TrackSubscribed, async (track) => {
     const start = at();
     let loud = false;
     for (let i = 0; i < frame.data.length; i++) if (Math.abs(frame.data[i]) > 600) { loud = true; break; }
-    mix(frame.data, SR, start);
     if (loud) { lastAgentAudio = performance.now(); if (markEnd && firstAgentAfter === Infinity) firstAgentAfter = performance.now(); }
   }
 });
@@ -73,20 +90,42 @@ const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await 
 const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
 
 await silence(1500); // the worker doesn't speak first: the caller starts after a beat
-const results: { line: string; v2vMs: number | null }[] = [];
+const results: { line: string; v2vMs: number | null; callerStartMs: number; agentStartMs: number | null }[] = [];
 for (const line of lines) {
   const pcm = await synth(line);
   firstAgentAfter = Infinity; markEnd = 0;
+  const callerStartMs = Math.round(performance.now() - t0);
   await speak(pcm);
   markEnd = performance.now();
   await quietFor(1500, Number(process.env.REPLY_TIMEOUT_MS ?? 90000));
   const v2v = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - markEnd);
-  results.push({ line, v2vMs: v2v });
+  results.push({ line, v2vMs: v2v, callerStartMs, agentStartMs: firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - t0) });
   console.log(`caller: ${line}   [voice-to-voice ${v2v ?? "no reply"} ms]`);
 }
 await silence(500);
 for (const s of said) console.log("  " + s);
+// Rebuild both sides from clean high-quality Piper of the same text, placed at the real start times.
+// The LiveKit/Opus room mix is intentionally not used on the video soundtrack.
+timeline.fill(0); end = 0;
+const agents = said.filter((s) => s.startsWith("agent: ")).map((s) => s.slice(7)).filter((x, i, a) => x !== a[i - 1]);
+const cues: { who: string; text: string; startMs: number; voice: string }[] = [];
+for (let i = 0; i < results.length; i++) {
+  const cv = soundtrackVoice(voiceName, results[i].line);
+  const cPcm = await synth(results[i].line, cv);
+  mix(cPcm, PIPER_SR, Math.floor((results[i].callerStartMs / 1000) * SR));
+  cues.push({ who: "guest", text: results[i].line, startMs: results[i].callerStartMs, voice: cv });
+  const startMs = results[i].agentStartMs;
+  const text = agents[i];
+  if (startMs == null || !text) { console.log(`clean-mix: missing agent turn ${i}`); continue; }
+  const av = soundtrackVoice(agentVoice, text);
+  const aPcm = await synth(text, av);
+  mix(aPcm, PIPER_SR, Math.floor((startMs / 1000) * SR));
+  cues.push({ who: "agent", text, startMs, voice: av });
+  console.log(`clean-mix agent @ ${startMs} ms [${av}]: ${text.slice(0, 80)}`);
+}
 if (process.env.CALL_WAV) {
+  const cuePath = process.env.CALL_WAV.replace(/\.wav$/, ".cues.json");
+  writeFileSync(cuePath, JSON.stringify({ results, cues, agents }, null, 2));
   const pcm = Buffer.alloc(end * 2);
   for (let i = 0; i < end; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(timeline[i] * 32767))), i * 2);
   const h = Buffer.alloc(44);
