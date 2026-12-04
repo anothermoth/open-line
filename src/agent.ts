@@ -10,7 +10,7 @@ const SYNONYMS: Record<string, string[]> = {
   mushrooms: ["champinones", "hongos", "setas"], jalapenos: ["jalapeno"],
 };
 // Speech-to-text and Spanish speakers spell some dishes their own way. Mapped before matching.
-const ALIASES: [RegExp, string][] = [[/\bmargarita\b/g, "margherita"], [/\b(tiranisu|tiramisu|tirami su)\b/g, "tiramisu"], [/\b(peperoni|pepperon|peperon|pepperony)\b/g, "pepperoni"], [/\bhongos silvestres\b/g, "wild mushroom"]];
+const ALIASES: [RegExp, string][] = [[/\bmargarita\b/g, "margherita"], [/\b(tiranisu|tiramisu|tirami su)\b/g, "tiramisu"], [/\b(peperoni|pepperon|peperon|pepperony)\b/g, "pepperoni"], [/\bhongos silvestres\b/g, "wild mushroom"], [/\bgarlic (nuts?|knot|nots?|notes?)\b/g, "garlic knots"]];
 export const alias = (s: string) => ALIASES.reduce((a, [re, to]) => a.replace(re, to), s);
 
 export const isHandoff = (t: string) => /^\s*0\s*$/.test(t) || /\b(human|real person|someone|manager|staff|employee|person|complaint|complain)\b/i.test(t) || /\b(una persona|alguien|gerente|humano|empleado|queja|hablar con)\b/.test(norm(t));
@@ -40,7 +40,8 @@ export function parseItems(text: string, menu: Menu): CartLine[] {
   const hits: { item: MenuItem; at: number; end: number }[] = [];
   for (const item of items) {
     // "Sausage & Fennel" is said "sausage and fennel"; norm() drops the "&".
-    const keys = [norm(item.name.replace(/&/g, " and ")), norm(item.name)];
+    // Speech-to-text hears the "and" in a dish name as "in" / "n" ("sausage in fennel").
+    const keys = [norm(item.name.replace(/&/g, " and ")), norm(item.name), ...(/&| and /i.test(item.name) ? ["in", "n", "an"].map((w) => norm(item.name.replace(/&| and /gi, ` ${w} `))) : [])];
     const key = keys.find((k) => s.includes(k)) ?? keys[0];
     const at = s.indexOf(key);
     if (at >= 0) { hits.push({ item, at, end: at + key.length }); s = s.slice(0, at) + " " + "#".repeat(key.length - 2) + " " + s.slice(at + key.length); }

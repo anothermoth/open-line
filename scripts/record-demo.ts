@@ -10,7 +10,6 @@ import { join } from "node:path";
 const OUT = process.env.OUT_DIR ?? "/workspace/open-line-demo";
 const APP = process.env.APP_URL ?? "http://localhost:8787";
 const REAL_MENU = process.env.REAL_MENU_URL ?? "https://hearthpizzeria.com/needham-hearth-pizzeria-food-menu";
-const FALLBACK_LINES = (process.env.FALLBACK_LINES ?? "Hi, can I get a large margherita with pepperoni?|That's everything.|Yes, that's right.").split("|");
 const W = 1600, H = 1000, FR = join(OUT, "frames");
 rmSync(FR, { recursive: true, force: true }); mkdirSync(FR, { recursive: true });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -56,10 +55,16 @@ const card = (title: string, body: string) => "data:text/html;charset=utf-8," + 
 
 // Spoken calls: a real LiveKit call (synthesized caller) with captions timed against it; the call's audio is placed on the timeline.
 const clips: { file: string; startMs: number }[] = [];
-async function spokenCall(opts: { name: string; lines: string[]; callerVoice: string; captions: [number, string, string][]; after?: string; env?: Record<string, string> }) {
+const DEMO = JSON.parse(readFileSync("/workspace/owner-clone/evals/demo-calls.json", "utf8")).calls as any[];
+const demoCall = (id: string) => DEMO.find((c) => c.id === id)!;
+// Caller lines come from evals/demo-calls.json (ids d01..): CALLER_WAV_DIR=<dir> swaps in recorded human WAVs (<id>.wav).
+async function spokenCall(opts: { name: string; call: any; captions: [number, string, string][]; after?: string; env?: Record<string, string> }) {
   const wav = join(OUT, `call-${opts.name}.wav`), t0 = Date.now();
-  const caller = spawn("node", ["scripts/livekit-voice-call.ts", ...opts.lines], { cwd: "/workspace/owner-clone",
-    env: { ...process.env, LOCAL_SPEECH_URL: "http://localhost:8000/v1", CALL_WAV: wav, CALLER_VOICE: opts.callerVoice, ...opts.env } });
+  const scen = join(OUT, `scenario-${opts.name}.json`);
+  writeFileSync(scen, JSON.stringify({ lines: opts.call.lines.map((l: any) => ({ voice: opts.call.voice, ...l })) }));
+  const caller = spawn("node", ["scripts/livekit-voice-call.ts"], { cwd: "/workspace/owner-clone",
+    env: { ...process.env, LOCAL_SPEECH_URL: "http://localhost:8000/v1", CALL_WAV: wav, CALLER_VOICE: opts.call.voice, SCENARIO: scen,
+      NOISE: opts.call.noise ?? "none", SNR_DB: String(opts.call.snrDb ?? 99), NOISE_DIR: "/workspace/owner-clone/noise-cache", ...opts.env } });
   let out = ""; caller.stdout.on("data", (d) => (out += d)); caller.stderr.on("data", () => {});
   let finished = false; const done = new Promise((r) => caller.on("exit", () => { finished = true; r(0); }));
   for (const [at, id, text] of opts.captions) {
@@ -74,31 +79,29 @@ async function spokenCall(opts: { name: string; lines: string[]; callerVoice: st
   return { v2v, heard: out };
 }
 
-// 1. Cold open: a real spoken call, every turn decided by the rules planner (no LLM). Must come out clean or the take is discarded.
+// 1. Cold open: the hard call. Restaurant chatter at 15 dB SNR under the caller, who changes their mind. Every turn decided by
+// the deterministic rules planner (no LLM). Must come out clean or the take is discarded.
 await post("/api/onboarding", { source: "fixtures/ember-and-elm.menu.html" }); await post("/api/onboarding/approve", {});
 await go(APP + "/"); await js("callId=null"); await into("tr");
-await cap("<b>Open Line</b>: self-hosted AI phone ordering. A real spoken call over LiveKit, turns decided by the deterministic <b>rules planner</b> (no LLM). Voices are <b>Kokoro-82M</b> (free, local, 24 kHz): the soundtrack re-renders the same words at this call's real timing — not the LiveKit/Opus room capture.");
-const LINES = ["Hi, can I get a large margherita with pepperoni and a tiramisu, please?", "That's everything.", "Yes, that's right."];
-const en = await spokenCall({ name: "en", callerVoice: "am_michael", lines: LINES,
-  captions: [[11, "lat", "Latency panel, live from LiveKit's own metrics: end of utterance, STT, TTS first byte."], [24, "tr", "Read the order back, then wait for a yes. Nothing is charged before that, and the core commits, not a model."], [34, "tickets", "Order placed: ticket in the kitchen (mock Square), pay link texted."]] });
-{ // Is this take clean? Every caller line transcribed exactly, tight read-back, order placed, no slow turn.
-  const sq = (x: string) => x.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
-  // Clean = what the caller said reached the rules intact. Tolerated: whisper dropping a filler "and", spelling "margarita", or a leading "yes" on the last line.
-  const loose = (x: string) => sq(x).replace(/\bmargarita\b/g, "margherita").replace(/\band\b /g, "").replace(/\s+/g, " ");
-  const heard = [...en.heard.matchAll(/heard caller: (.*)/g)].map((m) => loose(m[1])).filter((x, i, a) => x !== a[i - 1]);
-  const want = LINES.map(loose);
-  const heardOk = heard.length === 3 && heard[0] === want[0] && heard[1] === want[1] && (heard[2] === want[2] || heard[2] === want[2].replace(/^yes /, ""));
+await cap("<b>Open Line</b>: self-hosted AI phone ordering. A hard call: <b>restaurant chatter at 15 dB SNR</b> under the caller (synthesized from Kokoro voices; the agent hears it too), and the caller <b>changes their mind</b>. Turns decided by the deterministic rules planner (no LLM). Voices: Kokoro-82M, free and local.");
+const HARD = demoCall("demo-hard");
+const beforeHard = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
+const en = await spokenCall({ name: "en", call: HARD,
+  captions: [[12, "tr", "“Actually, make that a margherita instead.” The planner swaps the dish and keeps the size."], [22, "tr", "Read-back, said the way a person would: “So that's a large Margherita, twenty-one dollars. Sound right?” Nothing is placed before a yes."], [32, "tickets", "Yes → order placed: ticket in the kitchen (mock Square), pay link texted."]] });
+{ // Is this take clean? The swap understood, read-back, yes, exactly one order of a large Margherita ($21).
   const agent = [...en.heard.matchAll(/^\s+agent: (.*)/gm)].map((m) => m[1]).filter((x, i, a) => x !== a[i - 1]);
+  const fresh = (await fetch(APP + "/api/state").then((r) => r.json())).orders.filter((o: any) => !beforeHard.has(o.id));
   const problems = [
-    !heardOk && `transcription differs: ${heard.join(" | ")}`,
-    !/large Margherita with pepperoni and a Tiramisu/.test(agent[0] ?? "") && "wrong add reply",
-    !/thirty-one fifty/.test(agent[1] ?? "") && "wrong read-back",
-    !/sound right/i.test(agent[1] ?? "") && "no read-back on turn 2",
-    !/all set.*order /i.test(agent[2] ?? "") && "order not placed",
-    en.v2v.length !== 3 && "missing a reply",
-    en.v2v.some((x) => x > 3800) && `slow turn ${en.v2v.join(",")}`,
+    !/large Hot Honey Pepperoni/.test(agent[0] ?? "") && "first item not heard",
+    !/No problem, so a large Margherita/.test(agent[1] ?? "") && "mind change not applied",
+    !/twenty-one dollars\. Sound right/.test(agent[2] ?? "") && "no read-back",
+    !/all set/i.test(agent[3] ?? "") && "order not placed",
+    !(fresh.length === 1 && fresh[0].subtotal === 2100) && `orders ${fresh.map((o: any) => o.subtotal).join(",")}`,
+    agent.length !== 4 && `${agent.length} agent replies (phantom turns from the noise?)`,
+    en.v2v.length !== 4 && "missing a reply",
+    en.v2v.some((x) => x > 4500) && `slow turn ${en.v2v.join(",")}`,
   ].filter(Boolean);
-  if (problems.length) { console.log("UNCLEAN TAKE:", problems.join("; ")); chrome.kill(); process.exit(3); }
+  if (problems.length) { console.log("UNCLEAN TAKE:", problems.join("; "), "|", agent.join(" | ")); chrome.kill(); process.exit(3); }
 }
 await into("lat", "center");
 {
@@ -106,7 +109,7 @@ await into("lat", "center");
   const row = (k: string) => m.voiceStages.find((s: any) => s.stage.toLowerCase().includes(k));
   const ms = (s: any) => s?.p50 == null ? "—" : `${Math.round(s.p50)} / ${Math.round(s.p95)} ms`;
   const p50 = [...en.v2v].sort((a,b)=>a-b)[Math.floor(en.v2v.length/2)];
-  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Clock starts once the caller's audio has fully played out (earlier demos started it ~1 s early). Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · TTS TTFB ${ms(row("tts"))}.`);
+  await cap(`Voice-to-voice this call, in the noise: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Clock starts once the caller's audio has fully played out (earlier demos started it ~1 s early). Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · TTS TTFB ${ms(row("tts"))}.`);
 }
 await sleep(4000);
 
@@ -114,17 +117,16 @@ await sleep(4000);
 let gem = { v2v: [] as number[], heard: "" };
 if (process.env.GEMINI_SEGMENT !== "off") {
   await js("callId=null"); await into("tr");
-  await cap(`<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): audio in, audio out, gemini-3.1-flash-live-preview. Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> (native 24 kHz PCM from the model stream, voice ${process.env.GEMINI_VOICE ?? "Sulafat"}); the caller is Kokoro (em_alex), re-rendered at the real timing.`);
+  await cap(`<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): native audio in and out (${process.env.GEMINI_LIVE_MODEL ?? "gemini-2.5-flash-native-audio-latest"}). Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> (native 24 kHz PCM from the model stream, voice ${process.env.GEMINI_VOICE ?? "Sulafat"}); the caller is Kokoro (em_alex), re-rendered at the real timing.`);
   await sleep(2500);
   const before = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
-  gem = await spokenCall({ name: "gemini", callerVoice: "em_alex", env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? "/tmp/gdump" },
-    lines: ["Buenas tardes, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
+  gem = await spokenCall({ name: "gemini", call: demoCall("demo-gemini-es"), env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? "/tmp/gdump" },
     captions: [[0, "tr", "Caller orders in Spanish. Gemini calls <code>add_item</code> twice; the server checks every item against the menu and the caller's own words."], [17, "tr", "<code>confirm_order</code> returns the read-back; Gemini reads it out and waits for a yes. It cannot submit before that."], [27, "tickets", "Yes → <code>submit_order</code> → ticket in the kitchen, pay link texted."]] });
   const after = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.orders);
   const fresh = after.filter((o: any) => !before.has(o.id));
   const placed = fresh.length === 1 && fresh[0].subtotal === 3150; // cents
   const gemAgent = [...gem.heard.matchAll(/^\s+agent: (.*)/gm)].map((m) => m[1].trim());
-  if (!placed || gem.v2v.length !== 3 || gem.v2v.some((x) => x > 3000 || x < 300) || gemAgent.length !== 3 || gemAgent.some((x) => !/[.?!]$/.test(x))) { console.log(`UNCLEAN TAKE: gemini segment (placed=${placed}, v2v=${gem.v2v.join(",")}, agent=${gemAgent.join(" | ")})`); chrome.kill(); process.exit(3); }
+  if (!placed || gem.v2v.length !== 3 || gem.v2v.some((x) => x > 4000 || x < 300) || gemAgent.length !== 3 || gemAgent.some((x) => !/[.?!]$/.test(x))) { console.log(`UNCLEAN TAKE: gemini segment (placed=${placed}, v2v=${gem.v2v.join(",")}, agent=${gemAgent.join(" | ")})`); chrome.kill(); process.exit(3); }
   const p50 = [...gem.v2v].sort((a, b) => a - b)[1];
   await into("tickets");
   await cap(`Gemini Live voice-to-voice this call: <b>${gem.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${(p50 / 1000).toFixed(1)} s), with a real model holding the conversation. ~$0.023/min at list price; free tier data may be used by Google.`);
@@ -144,19 +146,22 @@ async function ensureOllama() {
     body: JSON.stringify({ model: process.env.LLM_MODEL ?? "qwen2.5:3b", messages: [{ role: "user", content: "ok" }], max_tokens: 2 }) }).catch(() => {});
 }
 
-// 5. Model failure -> rules planner takes over mid-call
+// 5. Model failure -> rules planner takes over mid-call (FALLBACK_SEGMENT=off skips it to keep the cut short)
+let fb = { v2v: [] as number[], heard: "" };
+if (process.env.FALLBACK_SEGMENT !== "off") {
 await ensureOllama();
 await post("/api/config", { kind: "llm", name: "openai-compatible" });
 await go(APP + "/"); await js("callId=null"); await into("tr");
 await cap("<b>Model failure.</b> Now the agent's brain is the real 3B model (qwen2.5:3b, CPU). When it stalls, lies about the order, or keeps getting rejected, the rules planner takes over mid-call.");
 await sleep(2000);
-const fb = await spokenCall({ name: "fallback", callerVoice: "am_michael", lines: FALLBACK_LINES,
+fb = await spokenCall({ name: "fallback", call: demoCall("demo-fallback"),
   captions: [[0, "tr", "Caller orders by voice. The 3B model answers each turn, checked against what the tools actually did."], [20, "traces", "Handoff logged in the trace: the model's turn is discarded and the rules planner finishes the call."], [34, "tickets", "The order is still placed."]] });
 await post("/api/config", { kind: "llm", name: "local" });
 if (!/order [a-z -]+, twenty-three dollars/i.test(fb.heard)) { console.log("UNCLEAN TAKE: fallback order not placed"); chrome.kill(); process.exit(3); }
 const why = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.calls.find((c: any) => c.fallback)?.fallback?.reason ?? "none").catch(() => "unknown");
 await into("traces"); await cap(`Trace: <b>model → rules</b> handoff, reason: <b>${why}</b> (the 4 s stall limit is a demo setting). Voice-to-voice: ${fb.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")} (the 3B turns are the slow ones).`);
 await sleep(3500);
+}
 
 // Real menu URL → approved menu → phone order, timed
 await go(APP + "/");

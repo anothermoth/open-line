@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Call {{NAME}}</title>
+<style>
+  :root { color-scheme: light dark; --g: #1f9d55; --r: #d64545; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; min-height: 100svh; display: flex; flex-direction: column; }
+  header { padding: 1.2rem 1rem .4rem; text-align: center; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  #status { color: #888; font-size: .95rem; margin-top: .3rem; min-height: 1.2em; }
+  main { flex: 1; overflow-y: auto; padding: .5rem 1rem; }
+  .l { margin: .45rem 0; padding: .55rem .75rem; border-radius: 14px; max-width: 85%; line-height: 1.35; font-size: 1.02rem; }
+  .agent { background: rgba(127,127,127,.15); }
+  .guest { background: var(--g); color: #fff; margin-left: auto; }
+  footer { padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); }
+  button { width: 100%; font-size: 1.2rem; padding: 1.1rem; border: 0; border-radius: 999px; color: #fff; background: var(--g); font-weight: 600; }
+  button.hang { background: var(--r); }
+  #meter { height: 6px; background: rgba(127,127,127,.2); border-radius: 3px; margin: .6rem 0 0; overflow: hidden; }
+  #meter i { display: block; height: 100%; width: 0; background: var(--g); transition: width .08s; }
+  .note { color: #888; font-size: .8rem; text-align: center; margin-top: .6rem; }
+</style>
+</head>
+<body>
+<header><h1>{{NAME}}</h1><div id="status">Pickup orders by phone · AI assistant</div></header>
+<main id="log"></main>
+<footer>
+  <button id="btn">📞 Call {{NAME}}</button>
+  <div id="meter"><i></i></div>
+  <div class="note">You'll talk to an AI phone agent. The call is recorded for testing.</div>
+</footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const k = new URLSearchParams(location.search).get("k") || "";
+let ws, ctx, stream, node, playAt = 0, live = false;
+const say = (who, text) => { const d = document.createElement("div"); d.className = "l " + who; d.textContent = text; $("log").appendChild(d); d.scrollIntoView({ behavior: "smooth", block: "end" }); };
+const status = (t) => ($("status").textContent = t);
+
+// Mic capture: an AudioWorklet posts 20 ms of Int16 PCM at the context's rate; the server publishes it into the LiveKit room.
+const WORKLET = `class Mic extends AudioWorkletProcessor {
+  constructor() { super(); this.buf = []; this.n = Math.round(sampleRate / 50); }
+  process(inputs) { const ch = inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) this.buf.push(ch[i]);
+    while (this.buf.length >= this.n) { const f = this.buf.splice(0, this.n), o = new Int16Array(this.n); let pk = 0;
+      for (let i = 0; i < this.n; i++) { const v = Math.max(-1, Math.min(1, f[i])); o[i] = v * 32767; pk = Math.max(pk, Math.abs(v)); }
+      this.port.postMessage({ pcm: o.buffer, pk }, [o.buffer]); }
+    return true; } }
+registerProcessor("mic", Mic);`;
+
+async function call() {
+  status("Asking for the microphone…");
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+  await ctx.resume();
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" })));
+  const src = ctx.createMediaStreamSource(stream);
+  node = new AudioWorkletNode(ctx, "mic");
+  src.connect(node);
+  status("Connecting…");
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/live?k=" + encodeURIComponent(k));
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => ws.send(JSON.stringify({ type: "start", sampleRate: ctx.sampleRate }));
+  ws.onmessage = (e) => {
+    if (typeof e.data === "string") {
+      const m = JSON.parse(e.data);
+      if (m.type === "ready") { status("Connected · say hi when the agent is ready"); live = true; }
+      if (m.type === "transcript") say(m.who === "guest" ? "guest" : "agent", m.text);
+      return;
+    }
+    // Agent audio: 48 kHz Int16 frames, scheduled back to back with a small jitter cushion.
+    const pcm = new Int16Array(e.data), b = ctx.createBuffer(1, pcm.length, 48000), ch = b.getChannelData(0);
+    for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+    const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination);
+    const now = ctx.currentTime; if (playAt < now + 0.03) playAt = now + 0.08;
+    s.start(playAt); playAt += b.duration;
+  };
+  ws.onclose = () => { if (live) end("Call ended"); else end(location.search.includes("k=") ? "Couldn't connect" : "This link needs its access code (?k=…)"); };
+  node.port.onmessage = (e) => { $("meter").firstChild.style.width = Math.min(100, e.data.pk * 250) + "%"; if (ws.readyState === 1 && live) ws.send(e.data.pcm); };
+  $("btn").textContent = "Hang up"; $("btn").className = "hang";
+}
+function end(msg) {
+  live = false; try { ws && ws.close(); } catch {} try { stream && stream.getTracks().forEach((t) => t.stop()); } catch {} try { ctx && ctx.close(); } catch {}
+  status(msg || "Call ended"); $("btn").textContent = "📞 Call again"; $("btn").className = ""; $("meter").firstChild.style.width = "0";
+}
+$("btn").onclick = () => { if ($("btn").className === "hang") end(); else { $("log").innerHTML = ""; call().catch((e) => end("Microphone or connection error: " + e.message)); } };
+</script>
+</body>
+</html>

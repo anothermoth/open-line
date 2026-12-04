@@ -1,0 +1,11 @@
+{
+  "note": "Caller lines for scripts/record-demo.ts. Record any of them as <id>.wav into a folder and pass CALLER_WAV_DIR=<folder> to use a human voice instead of Kokoro (see docs/caller-script.md).",
+  "calls": [
+    { "id": "demo-hard", "title": "Cold open: restaurant chatter at 15 dB SNR, caller changes their mind", "voice": "am_michael", "noise": "restaurant", "snrDb": 15,
+      "lines": [{ "id": "d01", "text": "Hi, can I get a large hot honey pepperoni?" }, { "id": "d02", "text": "Actually, make that a margherita instead." }, { "id": "d03", "text": "That's it." }, { "id": "d04", "text": "Yes." }] },
+    { "id": "demo-gemini-es", "title": "Gemini Live, Spanish", "voice": "em_alex",
+      "lines": [{ "id": "d05", "text": "Buenas tardes, quisiera una margherita grande con pepperoni y un tiramisú, por favor." }, { "id": "d06", "text": "Eso es todo." }, { "id": "d07", "text": "Sí, correcto." }] },
+    { "id": "demo-fallback", "title": "Model failure, rules take over", "voice": "am_michael",
+      "lines": [{ "id": "d08", "text": "Hi, can I get a large margherita with pepperoni?" }, { "id": "d09", "text": "That's everything." }, { "id": "d10", "text": "Yes, that's right." }] }
+  ]
+}

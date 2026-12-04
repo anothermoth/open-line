@@ -39,6 +39,8 @@ args = ap.parse_args()
 
 whisper_tiny = WhisperModel("tiny", device="cpu", compute_type="int8")
 whisper_base = WhisperModel("base", device="cpu", compute_type="int8")
+# Spanish callers in a noisy room: base garbles English dish names ("auto-naipa peronigrande"); small gets them (+~0.5 s).
+whisper_small = WhisperModel("small", device="cpu", compute_type="int8") if os.environ.get("WHISPER_SMALL_ES", "1") == "1" else None
 whisper = whisper_tiny
 voices = {}
 def voice(name):
@@ -144,6 +146,7 @@ def sentences(text):
 # (voice, text) -> pcm bytes. Fixed phrases (confirmations, "anything else") hit this after the first turn.
 cache: dict[tuple[str, str], bytes] = {}
 last_lang = "en"
+call_lang: dict[str, str] = {}  # each call keeps its own language (short answers don't re-detect)
 last_level = last_floor = 0.0
 ref_levels: dict[str, float] = {}
 GATE = float(os.environ.get("NEAR_FIELD_GATE", "0.35"))  # -9 dB
@@ -206,7 +209,8 @@ class H(BaseHTTPRequestHandler):
             audio = wav_to_16k(parts["file"])
             level, noise_floor = last_level, last_floor
             t_dec = time.perf_counter()
-            global last_lang
+            m_call = re.search(r"/call/([^/]+)/audio/transcriptions$", self.path)
+            last_lang = call_lang.get(m_call.group(1) if m_call else "default", "en")
             lang = "en"
             if len(audio) <= 16000 * 1.8:
                 lang = last_lang  # short clip: keep the call's language (see below); skips a ~200 ms detection pass
@@ -226,13 +230,15 @@ class H(BaseHTTPRequestHandler):
                     lang = "en"
                 else:
                     lang = last_lang if last_lang in ("en", "es") else ("es" if p_es > p_en else "en")
-                last_lang = lang
+                call_lang[m_call.group(1) if m_call else "default"] = lang
             short = len(audio) < 16000 * 2.5
             # tiny invents tails on one-word answers ("Yeah, fun"); base is ~60 ms more on a short clip.
             t_det = time.perf_counter()
-            # Noisy line (the quiet half of the clip is within ~15 dB of the talker): tiny falls apart, base holds up better.
-            noisy = noise_floor > 0 and level / noise_floor < 5.6
+            # Noisy line: clean phone audio measures 50+ dB between the talker and the quietest frames; anything under ~30 dB has
+            # a noise bed (chatter, road, kitchen). tiny falls apart there; base with a beam holds up better (+~200 ms).
+            noisy = noise_floor > 0 and level / noise_floor < 31.6
             model = whisper_base if lang == "es" or short or noisy else whisper_tiny
+            if lang == "es" and noisy and not short and whisper_small is not None: model = whisper_small
             # A per-language prompt with the short answers callers give at the read-back: whisper conditions on the
             # prompt's language and wording, so "Sí, correcto" stops coming back as "See you, correctal".
             # Menu words first, then the answers: whisper leans on the end of the prompt, and an all-Spanish prompt keeps it in Spanish.
@@ -243,7 +249,7 @@ class H(BaseHTTPRequestHandler):
                                          vad_filter=False, without_timestamps=True)
             segs_l = list(segs)
             text = " ".join(s.text.strip() for s in segs_l).strip()
-            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms (lang {1000*(t_det-t_dec):.0f}, {'base' if model is whisper_base else 'tiny'}{', noisy' if noisy else ''}) [{lang}] {len(audio)/16000:.1f}s snr~{20*np.log10(max(level,1e-6)/max(noise_floor,1e-6)):.0f}dB: {text[:100]!r}\n")
+            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms (lang {1000*(t_det-t_dec):.0f}, {'small' if model is whisper_small else 'base' if model is whisper_base else 'tiny'}{', noisy' if noisy else ''}) [{lang}] {len(audio)/16000:.1f}s snr~{20*np.log10(max(level,1e-6)/max(noise_floor,1e-6)):.0f}dB: {text[:100]!r}\n")
             # Near-field gate: speech much quieter than the caller (the next table, a radio) is somebody else, so it is not
             # a turn. Reference = loudest recent clip that produced text; resets after 20 s of no requests (a new call).
             # The worker puts the call in the URL (/v1/call/<room>/audio/transcriptions) so each call has its own reference.
@@ -253,7 +259,7 @@ class H(BaseHTTPRequestHandler):
             dropped, why = "", ""
             words = text.lower().split()
             if text and ref and level < ref * GATE: dropped, why = text, f"level {level:.4f} vs caller {ref:.4f}"
-            elif any(sg.no_speech_prob > 0.6 and sg.avg_logprob < -0.9 for sg in segs_l): dropped, why = text, "no speech"
+            elif any(sg.no_speech_prob > 0.8 and sg.avg_logprob < -1.0 for sg in segs_l): dropped, why = text, "no speech"
             # Whisper loops on noise ("use a camera to use a camera ...", "F W S S S ..."): not a caller turn.
             elif any(sg.compression_ratio > 2.4 for sg in segs_l) or (len(words) > 8 and len(set(words)) < 0.35 * len(words)): dropped, why = text, "repetition"
             if dropped: text = ""
