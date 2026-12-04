@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { CartLine, Menu, Order } from "./types.ts";
 import { describeLine, missingGroup, parseItems, matchChoices, norm, alias } from "./agent.ts";
 import { money, slug } from "./util.ts";
+import { spokenList, spokenMoney, spokenOrderNo } from "./speech.ts";
 import type { Lang } from "./lang.ts";
 
 export type ToolCall = { name: string; args: unknown; result: any; ms: number };
@@ -138,7 +139,10 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
       const m = d.menu();
       const total = call.cart.reduce((a, l) => { const it = m.items.find((i) => i.id === l.itemId)!; return a + l.qty * (it.price + it.groups.flatMap((g) => g.choices).filter((c) => l.choiceIds.includes(c.id)).reduce((x, c) => x + c.price, 0)); }, 0);
       call.readBack = { cart: cartKey(), guestN: guest().length };
-      return { status: "read_back", items: call.cart.map((l) => describeLine(l, m, call.lang)), total: money(total), ask: "Is that right?" };
+      const items = call.cart.map((l) => describeLine(l, m, call.lang)), es = call.lang === "es";
+      // `say` is the read-back as a person says it; LLM and Gemini planners are told to read it out as is.
+      const sayIt = es ? `Entonces sería ${spokenList(items, "es")}, ${spokenMoney(total, "es")}. ¿Está bien?` : `So that's ${spokenList(items)}, ${spokenMoney(total)}. Sound right?`;
+      return { status: "read_back", items, total: money(total), totalSpoken: spokenMoney(total, call.lang), say: sayIt };
     },
     async submit_order() {
       if (call.orderKey) { // already placed: idempotent, never a second order
@@ -154,7 +158,9 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
       call.orderKey = `call-${call.id}`;
       const { order, duplicate } = await d.submit(call.orderKey, call.cart, call.from, call.id);
       if (!duplicate) call.outcome = "ordered";
-      return { status: duplicate ? "already_submitted" : "submitted", orderId: order.id, total: money(order.subtotal), payLinkTexted: !!order.payment };
+      const es = call.lang === "es", tot = spokenMoney(order.subtotal, call.lang), no = spokenOrderNo(order.id, call.lang);
+      const sayIt = es ? `¡Listo! Es el pedido ${no}, ${tot}. Le mando un mensaje con el enlace para pagar, o paga al recoger.` : `You're all set! That's order ${no}, ${tot}. I'm texting you a pay link, or you can pay at pickup.`;
+      return { status: duplicate ? "already_submitted" : "submitted", orderId: order.id, total: money(order.subtotal), payLinkTexted: !!order.payment, say: sayIt };
     },
     async transfer_to_staff({ reason = "" }) {
       call.ended = true; call.outcome = "handoff";

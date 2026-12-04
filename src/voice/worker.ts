@@ -20,10 +20,12 @@ const post = (path: string, body: unknown) =>
   fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
 const GEMINI_RULES = `
-Phone rules: keep every reply to one or two short sentences. Reply in the caller's language (English or Spanish).
-Use add_item as soon as the caller names an item; ask for a required size before adding. Before placing the order,
-call confirm_order and read back exactly what it returns, then wait for the caller to say yes, then call submit_order.
-Never say the order is placed unless submit_order returned submitted.`;
+Phone rules: you sound like a warm, relaxed person at the counter. One short sentence per reply, two at most, with contractions.
+Reply in the caller's language (English or Spanish). Never list things with colons. Say prices like "thirty-one fifty".
+Use add_item as soon as the caller names an item; ask for a required size before adding ("Small or large?").
+When the caller is done, call confirm_order and say its "say" field word for word, then wait for a clear yes.
+A short "yes", "yeah", "sí" or "correcto" is a yes. Only then call submit_order and say its "say" field.
+If the caller changes their mind, update the order and keep going. Never say the order is placed unless submit_order returned submitted.`;
 
 export default defineAgent({
   prewarm: async (proc: any) => {

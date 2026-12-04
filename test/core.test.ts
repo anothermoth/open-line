@@ -51,9 +51,9 @@ test("onboarding: unreadable source falls back to the offline fixture", async ()
 test("voice order -> POS ticket, priced from the live menu, idempotent on resubmit", async () => {
   const { app, dataDir } = await liveApp();
   const r = await order(app, "A large margherita with pepperoni and a tiramisu", "Place the order", "Yes", "Place that again");
-  assert.match(r[0], /16 inch Margherita with pepperoni and Tiramisu/);
-  assert.match(r[1], /\$31\.50 for pickup\. Is that right\?/); // read-back before submit: 15.00 + 6.00 + 2.00 + 8.50
-  assert.match(r[2], /Order #1001, \$31\.50/);
+  assert.match(r[0], /Sure, a large Margherita with pepperoni and a Tiramisu\. Anything else\?/);
+  assert.match(r[1], /So that's a large Margherita with pepperoni and a Tiramisu, thirty-one fifty\. Sound right\?/); // read-back before submit: 15.00 + 6.00 + 2.00 + 8.50
+  assert.match(r[2], /You're all set! That's order ten oh-one, thirty-one fifty\./);
   assert.match(r[3], /already in/);
   assert.equal(app.state().orders.length, 1);
   assert.equal(readdirSync(join(dataDir, "pos", "mock-square")).length, 1);
@@ -94,10 +94,10 @@ test("submit is refused without a read-back and a yes; model can't add what the 
 test("agent asks for a required size, answers hours, rejects a missing required size, hands off", async () => {
   const { app } = await liveApp();
   const r = await order(app, "two hot honey pepperoni", "small", "what are your hours", "place the order");
-  assert.match(r[0], /What size .* 12 inch or 16 inch/);
-  assert.match(r[1], /Got it: 2 12 inch Hot Honey Pepperoni/);
-  assert.match(r[2], /Tu We Th 11:00-21:00/);
-  assert.match(r[3], /\$36\.00/);
+  assert.match(r[0], /What size for the Hot Honey Pepperoni, small or large\?/);
+  assert.match(r[1], /Sure, two small Hot Honey Pepperoni/);
+  assert.match(r[2], /Tuesday through Thursday, eleven to nine/);
+  assert.match(r[3], /thirty-six dollars/);
   const h = await order(app, "0");
   assert.match(h[0], /connecting you/);
   await assert.rejects(app.submitOrder("bad", [{ itemId: "margherita", qty: 1, choiceIds: [] }], "+1"), /Size needs 1-1/);
@@ -153,5 +153,5 @@ test("Spanish: whisper's spellings of dishes still resolve (margarita, tiranisu,
   const { app } = await liveApp();
   const { callId } = await app.handler.startCall("+1555");
   const r = await app.handler.onUtterance(callId, "Hola, quisiera una margarita grande con pepperon y un tiranisu, por favor.");
-  assert.match(r.reply, /Anotado: Margherita de 16 pulgadas con pepperoni y Tiramisu/);
+  assert.match(r.reply, /Perfecto, una Margherita grande con pepperoni y un Tiramisu/);
 });

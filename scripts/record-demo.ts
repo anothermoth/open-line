@@ -91,10 +91,10 @@ const en = await spokenCall({ name: "en", callerVoice: "am_michael", lines: LINE
   const agent = [...en.heard.matchAll(/^\s+agent: (.*)/gm)].map((m) => m[1]).filter((x, i, a) => x !== a[i - 1]);
   const problems = [
     !heardOk && `transcription differs: ${heard.join(" | ")}`,
-    !/16 inch Margherita with pepperoni and Tiramisu/.test(agent[0] ?? "") && "wrong add reply",
-    !/\$31\.50/.test(agent[1] ?? "") && "wrong read-back",
-    !/is that right/i.test(agent[1] ?? "") && "no read-back on turn 2",
-    !/Order #\d+/.test(agent[2] ?? "") && "order not placed",
+    !/large Margherita with pepperoni and a Tiramisu/.test(agent[0] ?? "") && "wrong add reply",
+    !/thirty-one fifty/.test(agent[1] ?? "") && "wrong read-back",
+    !/sound right/i.test(agent[1] ?? "") && "no read-back on turn 2",
+    !/all set.*order /i.test(agent[2] ?? "") && "order not placed",
     en.v2v.length !== 3 && "missing a reply",
     en.v2v.some((x) => x > 3800) && `slow turn ${en.v2v.join(",")}`,
   ].filter(Boolean);
@@ -153,7 +153,7 @@ await sleep(2000);
 const fb = await spokenCall({ name: "fallback", callerVoice: "am_michael", lines: FALLBACK_LINES,
   captions: [[0, "tr", "Caller orders by voice. The 3B model answers each turn, checked against what the tools actually did."], [20, "traces", "Handoff logged in the trace: the model's turn is discarded and the rules planner finishes the call."], [34, "tickets", "The order is still placed."]] });
 await post("/api/config", { kind: "llm", name: "local" });
-if (!/Order #\d+, \$23\.00/.test(fb.heard)) { console.log("UNCLEAN TAKE: fallback order not placed"); chrome.kill(); process.exit(3); }
+if (!/order [a-z -]+, twenty-three dollars/i.test(fb.heard)) { console.log("UNCLEAN TAKE: fallback order not placed"); chrome.kill(); process.exit(3); }
 const why = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.calls.find((c: any) => c.fallback)?.fallback?.reason ?? "none").catch(() => "unknown");
 await into("traces"); await cap(`Trace: <b>model → rules</b> handoff, reason: <b>${why}</b> (the 4 s stall limit is a demo setting). Voice-to-voice: ${fb.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")} (the 3B turns are the slow ones).`);
 await sleep(3500);

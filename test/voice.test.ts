@@ -74,8 +74,8 @@ test("Vercel AI SDK loop: model tool calls run the shared tools; failures fall b
   const { callId } = await app.handler.startCall("+15550100123");
   assert.equal((await app.handler.onUtterance(callId, "a hot honey pepperoni")).reply, "What size, 12 or 16 inch?");
   await app.handler.onUtterance(callId, "large");
-  assert.match((await app.handler.onUtterance(callId, "that's all")).reply, /\$24\.00 for pickup\. Is that right/);
-  assert.match((await app.handler.onUtterance(callId, "yes")).reply, /Order #1001, \$24\.00/);
+  assert.match((await app.handler.onUtterance(callId, "that's all")).reply, /twenty-four dollars\. Sound right\?/);
+  assert.match((await app.handler.onUtterance(callId, "yes")).reply, /order ten oh-one, twenty-four dollars/);
   const turns = app.calls.get(callId)!.turns;
   assert.deepEqual(turns.map((t) => t.planner), ["ai-sdk-mock", "ai-sdk-mock", "ai-sdk-mock", "commit-guard"]);
   assert.equal(turns[0].toolCalls[0].result.status, "needs_choice");
@@ -83,7 +83,7 @@ test("Vercel AI SDK loop: model tool calls run the shared tools; failures fall b
   const broken: LlmAdapter = { name: "broken", extractMenu: async () => { throw new Error("n/a"); }, runTurn: async () => { throw new Error("LLM timeout"); } };
   const b = await liveApp(broken);
   const c = await b.app.handler.startCall("+1555");
-  assert.match((await b.app.handler.onUtterance(c.callId, "a small margherita")).reply, /Got it: 12 inch Margherita/);
+  assert.match((await b.app.handler.onUtterance(c.callId, "a small margherita")).reply, /Sure, a small Margherita/);
   assert.match(b.app.calls.get(c.callId)!.turns[0].planner, /broken -> rules \(model error: LLM timeout\)/);
 });
 
@@ -107,9 +107,9 @@ test("fallback: model claims the order is placed when nothing was submitted -> r
   assert.match(call.turns[0].planner, /liar -> rules \(claimed the order was placed/);
   assert.equal(call.turns[0].handoff?.to, "rules");
   assert.equal(call.fallback?.atTurn, 1);
-  assert.match(replies[0], /Got it: 16 inch Margherita with pepperoni/); // the model's add was rolled back, not doubled
+  assert.match(replies[0], /Sure, a large Margherita with pepperoni\./); // the model's add was rolled back, not doubled
   assert.equal(call.turns[1].planner, "rules (fallback)"); // sticky for the rest of the call
-  assert.match(replies[2], /Order #1001, \$23\.00/);
+  assert.match(replies[2], /order ten oh-one, twenty-three dollars/);
   assert.equal(app.state().orders.length, 1);
   assert.equal(app.state().orders[0].lines.length, 1);
 });
@@ -148,8 +148,8 @@ test("fallback: a model that answers a Spanish caller in English is handed off, 
   const eng = scripted("english", [async () => "Sure, what size would you like?"]);
   const r = await callWith(eng, ["Quisiera una margherita grande con pepperoni", "Eso es todo", "Sí, correcto"]);
   assert.match(r.call.turns[0].handoff!.reason, /English to a Spanish caller/);
-  assert.match(r.replies[0], /Anotado: Margherita de 16 pulgadas con pepperoni/);
-  assert.match(r.replies[2], /Pedido número 1001/);
+  assert.match(r.replies[0], /Perfecto, una Margherita grande con pepperoni/);
+  assert.match(r.replies[2], /pedido mil uno/);
 });
 
 test("eval harness: all scenarios pass with the local planner, with latency recorded", async () => {

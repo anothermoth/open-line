@@ -1,5 +1,6 @@
 // Local turn rules (the free, offline "planner"). Pattern ideas carried over from voice-order-poc/src/agent.ts.
 import type { CartLine, Menu, MenuItem, OptionGroup } from "./types.ts";
+import { numberWords, spokenList } from "./speech.ts";
 
 export const norm = (s: string) => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim() + " ";
 const singular = (s: string) => s.replace(/s\b/g, "");
@@ -74,17 +75,40 @@ export function rulesPlan(text: string, menu: Menu): { intent: RuleIntent; items
   return { intent: "unknown" };
 }
 
+/** Spoken size word for a size choice: by price rank within the size group (2 sizes: small/large; 3: small/medium/large). */
+function sizeWord(item: MenuItem, choiceId: string, lang: "en" | "es"): string | null {
+  const g = item.groups.find((g) => g.id === "size" || g.choices.some((c) => /inch/i.test(c.name)));
+  if (!g || !g.choices.some((c) => c.id === choiceId)) return null;
+  const ranked = [...g.choices].sort((a, b) => a.price - b.price || parseFloat(a.name) - parseFloat(b.name));
+  const i = ranked.findIndex((c) => c.id === choiceId), n = ranked.length;
+  const words = lang === "es" ? (n === 3 ? ["pequeña", "mediana", "grande"] : ["pequeña", "grande"]) : (n === 3 ? ["small", "medium", "large"] : ["small", "large"]);
+  if (n > 3 || n < 2) return ranked[i].name.replace(/\binch\b/i, lang === "es" ? "pulgadas" : "inch");
+  return words[n === 3 ? i : i === 0 ? 0 : 1];
+}
+
+/** Menu names in ALL CAPS read as shouting/acronyms to some TTS voices: "GARLIC KNOTS" -> "Garlic Knots". */
+export const spokenName = (n: string) => (n === n.toUpperCase() ? n.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : n);
+
+/** How a counter person says one cart line: "a large Margherita with pepperoni", "two small Hot Honey Pepperoni", "una Margherita grande con pepperoni". */
 export function describeLine(line: CartLine, menu: Menu, lang: "en" | "es" = "en"): string {
   const item = menu.items.find((i) => i.id === line.itemId)!;
   const choices = item.groups.flatMap((g) => g.choices).filter((c) => line.choiceIds.includes(c.id));
-  const isSize = (c: { id: string; name: string }) => /inch/.test(c.name) || item.groups.some((g) => g.id === "size" && g.choices.includes(c as any));
-  const size = choices.filter(isSize).map((c) => c.name + " ").join("");
-  const rest = choices.filter((c) => !isSize(c)).map((c) => c.name.toLowerCase());
-  if (lang === "es") {
-    const sz = choices.filter(isSize).map((c) => ` de ${c.name.replace(/\binch\b/i, "pulgadas")}`).join("");
-    return `${line.qty > 1 ? line.qty + " " : ""}${item.name}${sz}${rest.length ? " con " + rest.join(" y ") : ""}`;
+  const size = choices.map((c) => sizeWord(item, c.id, lang)).find(Boolean) ?? "";
+  const rest = choices.filter((c) => !sizeWord(item, c.id, lang)).map((c) => c.name.toLowerCase());
+  const name = spokenName(item.name);
+  if (/[^s]s$/i.test(name) && !size) { // "Garlic Knots": an order of, not "a Garlic Knots"
+    const n = line.qty > 1 ? numberWords(line.qty, lang) : null;
+    if (lang === "es") return `${n ? n + " órdenes" : "una orden"} de ${name}${rest.length ? " con " + spokenList(rest, "es") : ""}`;
+    return `${n ? n + " orders of " : ""}${name}${rest.length ? " with " + spokenList(rest) : ""}`;
   }
-  return `${line.qty > 1 ? line.qty + " " : ""}${size}${item.name}${rest.length ? " with " + rest.join(", ") : ""}`;
+  if (lang === "es") {
+    const fem = item.groups.some((g) => g.choices.some((c) => /inch/i.test(c.name))); // "la pizza"
+    const qty = line.qty > 1 ? numberWords(line.qty, "es") : fem ? "una" : "un";
+    const sz = size ? " " + (line.qty > 1 ? size.replace(/a$/, "as").replace(/e$/, "es") : size) : "";
+    return `${qty} ${name}${sz}${rest.length ? " con " + spokenList(rest, "es") : ""}`;
+  }
+  const qty = line.qty > 1 ? numberWords(line.qty) : /^[aeiou]/i.test(size || item.name) ? "an" : "a";
+  return `${qty} ${size ? size + " " : ""}${name}${rest.length ? " with " + spokenList(rest) : ""}`;
 }
 
 export { matchChoices };
