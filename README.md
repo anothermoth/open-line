@@ -2,11 +2,11 @@
 
 ![local agent eval](reports/badge.svg) [![ci](https://github.com/anothermoth/open-line/actions/workflows/ci.yml/badge.svg)](https://github.com/anothermoth/open-line/actions/workflows/ci.yml)
 
-A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
+A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys; an opt-in **Gemini Live** voice adapter trades that for a real model holding the conversation. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
 
 > **Demo only.** This is a personal demo inspired by Owner.com's public product pages. It is not affiliated with Owner.com and is not an integration with it. The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc).
 
-**Demo video (3:29, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a spoken LiveKit call driven by the rules planner (no LLM), then a Spanish call, then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order, the evals, and the cost table. The soundtrack is clean Piper of the same words, synced to the real call's timing — not the LiveKit/Opus room capture — then loudness-normalized and encoded as AAC at 48 kHz / 192 kbps (target). Voice-to-voice on the opening call was **2.2 · 2.1 · 2.1 s** (p50 2.1 s; was 2.9 s on the previous demo). The 4 s model timeout is a demo-only setting.
+**Demo video (3:22, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a spoken LiveKit call driven by the rules planner (no LLM), then a **Gemini Live call in Spanish** (opt-in adapter, same tools), then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order, the evals, and the cost table. **Audio disclosure:** in the rules-planner and fallback calls the soundtrack is clean Piper of the same words, synced to the real call's timing — not the LiveKit/Opus room capture. In the Gemini segment the agent voice is **Gemini's own audio as received in the LiveKit room** (not re-rendered); only the caller is re-rendered with clean Piper. Everything is loudness-normalized and encoded as AAC at 48 kHz / 192 kbps (target). Voice-to-voice on that take: rules-planner call **1.5 · 1.1 · 1.2 s**, Gemini Live call **1.6 · 1.5 · 1.4 s** (corrected clock, see [Latency](#measured-voice-to-voice-latency)). The Gemini call is a genuine run; it is the second fully clean take of six (see limits below). The 4 s model timeout is a demo-only setting.
 
 [![Demo: spoken LiveKit call with live latency panel](docs/demo-poster.jpg)](docs/demo.mp4)
 
@@ -41,11 +41,13 @@ Monthly list prices for the parts both sides offer. Open Line's voice runs on Li
 | LLM tokens | in bundle | $0.43 (Gemini 3.8 Flash, $0.0029/min) | in bundle | $2.90 |
 | Hosting (app + API) | in bundle | $10.00 (Hetzner from €5.49/mo excl. VAT; $10 budgeted) | in bundle | $10.00 |
 | **Total** | **$699.00** | **$64.35** | **$911.50** | **$94.70** |
+| Total with Gemini Live instead of STT + TTS + LLM | — | **$63.95** (Gemini Live audio $3.45) | — | **$92.00** (Gemini Live audio $23.00) |
 | Payments (outside totals) | 5% guest fee paid by diners: $87.50 | Stripe 2.9% + 30¢: $65.75 | $582.75 | $437.90 |
 
 - **Sources:** [Owner pricing](https://www.owner.com/pricing), [Owner AI Phone price ($699/150 min, $0.25/min)](https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants), [LiveKit pricing](https://livekit.com/pricing) (plan allotments, telephony, per-minute STT/TTS/LLM rates), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud). Fetched 2026-12-03/04. List prices, not quotes.
 - **Excluded from both sides** because Open Line doesn't offer them: branded website builder and SEO, native app, marketing and loyalty, human support, POS hardware. Owner's $699 also covers those, so this table is the voice-and-ordering slice only.
 - **Assumptions (ours, not sourced):** payments assume 3 minutes and a $35 ticket per phone order (50 orders at 150 min, 333 at 1,000). Owner's own card-processing rate is not on its pricing page, so it is left out (**unverified**). LiveKit Inference credits included in plans were not counted, so the voice lines are an upper bound.
+- **Gemini Live column:** replace STT + TTS + LLM with Gemini Live audio at Google's paid list price, **$0.005/min in + $0.018/min out = $0.023 per call minute**, assuming both directions are billed for every minute (an upper bound: the agent talks about half the call). Totals: **$63.95** at 150 min and **$92.00** at 1,000 min (vs $64.35 / $94.70 for the LiveKit Inference pipeline, $699 / $911.50 for Owner). Text tokens for the prompt and tool results are not counted (**unverified**). Free tier: $0, but Google may use the data. The dashboard's cost panel shows this as a third column.
 - **LLM sensitivity:** Google lists Gemini 3.8 Flash at $0.75 / $3.75 per 1M input/output tokens through 2026-12-31, doubling on 2027-01-01. Our worker's prompts measured ~1.5–2.1k tokens per model call; at an assumed 4 uncached calls a minute that is about $0.0066/min, or $6.60 at 1,000 min, instead of LiveKit's $0.0029/min.
 
 ### Real menu import
@@ -87,8 +89,8 @@ Three planners drive it:
 | Planner | What it is | Run for real? |
 | --- | --- | --- |
 | Local rules ([`src/local-agent.ts`](src/local-agent.ts)) | Deterministic, offline, $0. Also the fallback when a model errors or times out mid-call (`LLM_TURN_TIMEOUT_MS`) | Yes |
-| Vercel AI SDK loop ([`src/adapters/ai-sdk.ts`](src/adapters/ai-sdk.ts)) | `generateText` with tools, through `@ai-sdk/openai-compatible`, so Gemini's OpenAI-compatible endpoint, Ollama, xAI, or OpenAI plug in through env | Yes, against a local Ollama `qwen2.5:3b` (CPU). Gemini **not run** |
-| LiveKit Agents worker ([`src/voice/worker.ts`](src/voice/worker.ts)) | `@livekit/agents` (Node) `voice.AgentSession`. Either the LiveKit LLM calls the tools over HTTP (`/api/calls/:id/tools/:name`), or with `OPEN_LINE_BRAIN=core` LiveKit is the audio transport and each turn goes to the same orchestrator the evals score. LiveKit metrics are forwarded to the dashboard | Yes, against a local `livekit-server --dev`: text mode with Ollama, and **spoken audio** with local Silero VAD, faster-whisper STT and Piper TTS |
+| Vercel AI SDK loop ([`src/adapters/ai-sdk.ts`](src/adapters/ai-sdk.ts)) | `generateText` with tools, through `@ai-sdk/openai-compatible`, so Gemini's OpenAI-compatible endpoint, Ollama, xAI, or OpenAI plug in through env | Yes, against a local Ollama `qwen2.5:3b` (CPU). Gemini (text) **not run**; Gemini Live runs on spoken calls, below |
+| LiveKit Agents worker ([`src/voice/worker.ts`](src/voice/worker.ts)) | `@livekit/agents` (Node) `voice.AgentSession`. Either the LiveKit LLM calls the tools over HTTP (`/api/calls/:id/tools/:name`), or with `OPEN_LINE_BRAIN=core` LiveKit is the audio transport and each turn goes to the same orchestrator the evals score. LiveKit metrics are forwarded to the dashboard | Yes, against a local `livekit-server --dev`: text mode with Ollama, **spoken audio** with local Silero VAD, faster-whisper STT and Piper TTS, and **spoken audio with Gemini Live** (`OPEN_LINE_VOICE=gemini-live`) |
 
 **Real LiveKit run (2026-12-04, this box).** The worker registered with livekit-server 1.13.11. [`scripts/livekit-call.ts`](scripts/livekit-call.ts) dispatched it into a room, joined as the guest and sent three lines. The agent answered hours (5.0 s), took the item (8.7 s) and placed order #1001 (3.8 s round trip). The order landed in `mock-square` with a ticket and a pay-link SMS. 13 LiveKit `llm_metrics` events reached the dashboard. The 3B model also added three toppings the caller never asked for ($22.50 instead of $15.00), which is the kind of mistake the eval harness is for.
 
@@ -102,7 +104,7 @@ node scripts/livekit-call.ts "what are your hours?" "a small margherita" "place 
 
 [`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts) synthesizes a caller with a second Piper voice, publishes it as a microphone track, and measures voice-to-voice (end of caller audio to first agent audio). The live path uses the faster medium-quality voices; the demo video's soundtrack is re-rendered from the same transcripts with high-quality Piper (`en_US-lessac-high`, `en_US-ryan-high`, `es_MX-claude-high`; the Spanish caller uses `es_ES-davefx-medium` because no high-quality es_ES voice downloaded) and placed at the real start times.
 
-With `OPEN_LINE_BRAIN=core` the opening demo call placed a $31.50 order with read-back and yes. Voice-to-voice on that take: **2.23, 2.09, 2.08 s** (p50 **2.09 s**). The previous demo on this box was 2.93, 2.90, 2.81 s (p50 2.90 s). The Spanish call in the same recording was 2.08, 1.92, 2.07 s (p50 2.07 s; was 2.58, 2.67, 2.54 s). LiveKit stage metrics from that English call, shown in the video: end of utterance (VAD) 842 / 942 ms p50/p95, whisper 485 / 576 ms. The dashboard's Piper TTFB p50 looks like 11–22 ms because each reply is two TTS requests and the second is often cached; first-sentence TTFB measured on the same box was about 100–130 ms.
+With `OPEN_LINE_BRAIN=core` the opening demo call placed a $31.50 order with read-back and yes. **Measurement correction:** the caller's `AudioSource.captureFrame` resolves when a frame is *queued* (1 s buffer), not when it is sent, so earlier versions of this README started the clock ~1.0 s early and overstated voice-to-voice by that much (the 2.9 s → 2.1 s p50 published before were on that clock). The script now waits for `waitForPlayout()` and prints both numbers. Corrected numbers are below. LiveKit stage metrics from the demo's English call: end of utterance (VAD) 888 / 1127 ms p50/p95, whisper 530 / 756 ms. The dashboard's Piper TTFB p50 looks like 10–20 ms because each reply is two TTS requests and the second is often cached; first-sentence TTFB measured on the same box was about 100–130 ms.
 
 With the LiveKit LLM driving tools directly (qwen2.5:3b), the same spoken call did **not** produce an order in three tries: the model asked about toppings instead of calling `add_item`, once picked the wrong size (refused by the grounding check), and claimed the order was "on its way" with an empty cart. Nothing was charged, which is the point of the guardrails, but a 3B model is not good enough to drive tools on a phone line. A larger model has not been tried here (no paid API).
 
@@ -112,6 +114,35 @@ python voice-local/server.py --voices voices --port 8000
 OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=http://localhost:8000/v1 npm run worker
 LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita with pepperoni" "that's everything" "yes"
 ```
+
+### Gemini Live adapter (opt-in)
+
+[`src/voice/gemini-live.ts`](src/voice/gemini-live.ts): LiveKit still carries the call; the worker streams the caller's audio (16 kHz PCM) to the Gemini Live API (`gemini-3.1-flash-live-preview`, audio in, audio out, server VAD, minimal thinking) and plays Gemini's 24 kHz audio back into the room, with barge-in (`interrupted` clears the playout queue). The seven shared tools are sent as Gemini function declarations generated from the same per-menu zod schemas (`itemId`/`choiceIds` enums), and every function call goes to the same `/api/calls/:id/tools/:name` endpoint, so the grounding check (`not_stated`), the read-back + yes rule (`confirm_first`) and the idempotent submit are enforced server-side exactly as for the other planners. Gemini's input/output transcriptions are posted to the call transcript so grounding sees what the caller said. It is a direct Live API websocket (`@google/genai`), not LiveKit's google realtime plugin: the plugin also worked, with similar latency in a few runs; the direct adapter gives control over turn timing, transcripts and logging. The free local path stays the default; with `OPEN_LINE_VOICE=gemini-live` but no `GEMINI_API_KEY`, or if Gemini fails to connect, the call falls back to the local path (set `LOCAL_SPEECH_URL` too so the fallback can speak).
+
+```bash
+export GEMINI_API_KEY=...            # from Google AI Studio; never commit it
+OPEN_LINE_VOICE=gemini-live LOCAL_SPEECH_URL=http://localhost:8000/v1 npm run worker
+# optional: GEMINI_LIVE_MODEL (default gemini-3.1-flash-live-preview), GEMINI_VOICE (Puck), GEMINI_SILENCE_MS (200), AGENT_NAME
+```
+
+The key this was built with accepted `gemini-3.1-flash-live-preview` and `gemini-2.5-flash-native-audio-preview-12-2025`; 3.1 was faster and asked fewer redundant questions. **Free tier:** $0, but Google's pricing page says free-tier content is used to improve its products; use the paid tier for real guest calls. All calls placed the right $31.50 order through the tool layer (`add_item` ×2 → `confirm_order` read-back → yes → `submit_order`).
+
+### Measured voice-to-voice latency
+
+Same method for both paths: [`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts), synthesized caller (Piper) over a local livekit-server, clock from the end of the caller's audio (after playout) to the first agent audio above amplitude 600. Same three-line order in English and Spanish. Box: CPU only, 2026-12-04. Small samples (n = answered turns), so treat p95 as rough.
+
+| Path | English p50 / p95 | Spanish p50 / p95 |
+| --- | --- | --- |
+| Local: Silero + whisper + rules planner + Piper (default, $0) | **1.41 / 2.46 s** (n=6; warm call 1.3 · 1.2 · 1.1 s) | **1.14 / 3.47 s** (n=6; warm call 1.1 · 0.9 · 0.9 s) |
+| Gemini Live (`gemini-3.1-flash-live-preview`, free tier) | **1.76 / 2.05 s** (n=12) | **1.58 / 1.92 s** (n=8; one 16.8 s stall excluded, p95 10.8 s with it) |
+| Local + qwen2.5:3b on CPU (estimate, not this method) | ≈ 4.6 s (plan p50 3.5 s from the evals + ~1.1 s speech path) | model answered Spanish in English |
+
+What this means, honestly:
+
+- **Sub-second was not reached.** Inside the worker, Gemini's first audio arrives 1.3–1.9 s after the caller stops; on tool turns ~0.7–0.9 s of that comes after the function call returns (our tool calls take 2–4 ms). In a direct Live API test with no tools (no LiveKit) Gemini answered in ~1.2 s. Server VAD silence of 100 ms instead of 200 ms did not help; marking `add_item` non-blocking did not help either and was dropped.
+- **Gemini Live is not faster than the local rules planner**, which answers in ~1.1 s once warm because it is pattern matching, not a model. It is about 3 s faster than the only local *model* path here (qwen2.5:3b on CPU), and it handles free-form speech in both languages, which the rules planner does not.
+- **Reliability on the preview model:** in 8 test calls (24 turns), 3 short replies ("That's everything.", "Yes, that's right.") were never heard (no input transcription, no reply), and once Gemini sent ~15 s of near-silent audio before answering. During recording, one take had Gemini pause >1.5 s mid-reply so the caller talked over it. The tool layer kept every one of these safe (no order without read-back + yes), but a caller would notice.
+- Before (previous README, old clock): 2.1 s p50 local. The same setup on the corrected clock measures ~1.1 s warm. After: local 1.1–1.4 s p50, Gemini Live 1.6–1.8 s p50.
 
 ### Evals
 
@@ -127,7 +158,7 @@ LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit
 
 All model runs: Ollama on this box's CPU, same scoring ([before](reports/eval-before-qwen2.5-3b.md), [after](reports/eval-after-qwen2.5-3b.md), [model alone](reports/eval-model-fallback-off-qwen2.5-3b.md), [with fallback](reports/eval-model-fallback-on-qwen2.5-3b.md)). The fallback run's gain is entirely the Spanish scenarios: the 3B model answered Spanish callers in English, which counts as a bad turn, so the rules planner took over (5 turns) and finished both orders in Spanish. On the English scenarios the model made the same mistakes with and without the fallback (4/8 both): the fallback only fires on the triggers below, and "asked a question instead of calling a tool" or a slightly wrong order is not one of them. The model-alone Spanish happy path even placed a wrong order ($8.50: it dropped the pizza), after a read-back the caller said yes to.
 
-The local rules were written alongside these scenarios, so 10/10 is a floor, not a claim. A larger model (Gemini or others) has **not been evaluated**: no paid API was used. A test proves the harness fails a bad agent. `npm run eval` also refreshes [`reports/badge.svg`](reports/badge.svg) (local planner only); the [CI workflow](.github/workflows/ci.yml) runs the tests and that eval on every push (free GitHub-hosted runner, no model, no secrets) and commits the badge if the pass rate changes.
+The local rules were written alongside these scenarios, so 10/10 is a floor, not a claim. A larger text model has **not been evaluated** by this harness. Gemini Live was run on spoken calls (free tier, above) but is not scored by `npm run eval`, which drives the core's text planners. A test proves the harness fails a bad agent. `npm run eval` also refreshes [`reports/badge.svg`](reports/badge.svg) (local planner only); the [CI workflow](.github/workflows/ci.yml) runs the tests and that eval on every push (free GitHub-hosted runner, no model, no secrets) and commits the badge if the pass rate changes.
 
 ### Model failure → rules fallback
 
@@ -143,7 +174,7 @@ The model's half-finished turn is rolled back first (cart, pending choice, read-
 
 ### Spanish
 
-The caller's language is detected per utterance (rule-based, English or Spanish) and the call follows it. The rules planner understands Spanish orders, sizes (`grande`, `pequeña`), quantities, corrections and yes/no, and replies in Spanish; the read-back and commit rules are the same. Menu item names stay in English. On a spoken call, whisper picks English or Spanish per clip (`tiny` for English, `base` for Spanish; short follow-ups stay on the previous language) and Piper switches to a Spanish voice (`es_MX-ald-medium` live, `es_MX-claude-high` on the demo soundtrack) when the reply is Spanish. Limits: two languages only; restaurant hours are read out as the menu stores them (English); the greeting is English; whisper spells some dishes its own way ("margarita", "tiranisu"), handled by a small alias list.
+The caller's language is detected per utterance (rule-based, English or Spanish) and the call follows it. The rules planner understands Spanish orders, sizes (`grande`, `pequeña`), quantities, corrections and yes/no, and replies in Spanish; the read-back and commit rules are the same. Menu item names stay in English. On a spoken call, whisper picks English or Spanish per clip (`tiny` for English, `base` for Spanish; short follow-ups stay on the previous language) and Piper switches to a Spanish voice (`es_MX-ald-medium` live, `es_MX-claude-high` for clean soundtracks; the demo's Spanish call now uses the Gemini Live path) when the reply is Spanish. Limits: two languages only; restaurant hours are read out as the menu stores them (English); the greeting is English; whisper spells some dishes its own way ("margarita", "tiranisu"), handled by a small alias list.
 
 ### Latency & traces
 
@@ -155,11 +186,11 @@ Every external service sits behind an interface in [`src/types.ts`](src/types.ts
 
 | Slot | Offline default | Other mock | Real target | Real status |
 | --- | --- | --- | --- | --- |
-| LLM | `local`: deterministic menu-text extractor plus rule-based turn planner (no model) | — | `openai-compatible`: Gemini's OpenAI-compatible endpoint, xAI, OpenAI, or a local Ollama | Conversation loop **run with local Ollama**. Menu extraction through a model **not run**. Gemini **not run** |
+| LLM | `local`: deterministic menu-text extractor plus rule-based turn planner (no model) | — | `openai-compatible`: Gemini's OpenAI-compatible endpoint, xAI, OpenAI, or a local Ollama | Conversation loop **run with local Ollama**. Menu extraction through a model **not run**. Gemini (text) **not run**; Gemini Live runs on spoken calls, below |
 | POS | `mock-square` (Square-Orders-shaped payload) | `mock-toast` (Toast-shaped payload) | `square` (Orders API, sandbox by default), `toast`, `clover` | `square` written from public docs, **not run live**. `toast` and `clover` are interface slots that throw: order writes need partner/app approval |
 | Payments | `mock`: local pay page that posts a webhook through the same handler | — | `stripe`: Checkout Session with an idempotency key and signed webhook (pattern from [stripe-donate-poc](https://github.com/anothermoth/stripe-donate-poc)) | Signature check unit-tested offline. **Session creation not run live** |
 | SMS | `mock`: outbox shown as the guest's phone | — | `twilio`: Messages API | **Not run live** |
-| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`), the stack Owner's [Voice AI posting](https://jobs.ashbyhq.com/owner/5111e550-3249-4505-b545-a6ce47b38133) lists | **Run for real** against a local livekit-server, text and spoken audio (local STT/TTS). Telephony (SIP, phone numbers) **not run** |
+| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`), the stack Owner's [Voice AI posting](https://jobs.ashbyhq.com/owner/5111e550-3249-4505-b545-a6ce47b38133) lists | **Run for real** against a local livekit-server, text and spoken audio (local STT/TTS, and Gemini Live audio-to-audio). Telephony (SIP, phone numbers) **not run** |
 
 The mock POS payload shapes are simplified approximations, for showing the translation seam. They are not validated against Square's or Toast's schemas.
 

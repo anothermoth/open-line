@@ -1,7 +1,8 @@
 // Gemini Live voice adapter: LiveKit carries the call audio, Gemini Live (audio in, audio out) runs the conversation,
 // and every function call goes to the same Open Line tool layer over HTTP (grounding checks, read-back + yes before
 // submit, idempotent submit). Used by the worker when OPEN_LINE_VOICE=gemini-live and GEMINI_API_KEY is set.
-// Direct Live API websocket rather than LiveKit's google realtime plugin: measured ~1 s faster per turn on this box.
+// Direct Live API websocket rather than LiveKit's google realtime plugin (which also worked, with similar latency):
+// it gives direct control over turn timing, transcripts and the timing logs.
 import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
 import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, RoomEvent, TrackKind, TrackPublishOptions, TrackSource, type Room, type RemoteTrack } from "@livekit/rtc-node";
 import { z } from "zod";
