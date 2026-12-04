@@ -101,11 +101,11 @@ function q(t){$('say').value=t;send()}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(SR)$('mic').hidden=false;
 function listen(){const r=new SR();r.lang='en-US';r.onresult=e=>{$('say').value=e.results[0][0].transcript;send()};r.start()}
 async function costs(){C=C||await api('/api/costs');
-  const v=x=>typeof x==='number'?$$(x):esc(x), src=C.rates.sources, a=C.at150, b=C.at1000;
+  const v=x=>typeof x==='number'?$$(x):esc(x), src=C.rates.sources, a=C.at150, b=C.at1000, $m=n=>'$'+n.toFixed(4).replace(/0+$/,'').replace(/\.$/,'');
   $('cost').innerHTML=`<table><tr><th>Path</th><th class=n>per call minute</th><th class=n>150 min / month</th><th class=n>1,000 min / month</th></tr>
-   <tr><td>Self-hosted (local speech)</td><td class=n>${$$(a.perMinute.local)}</td><td class=n>${$$(a.totals.local)}</td><td class=n>${$$(b.totals.local)}</td></tr>
-   <tr><td>Gemini Live</td><td class=n>$${a.perMinute.gemini.toFixed(3)}</td><td class=n>${$$(a.totals.gemini)}</td><td class=n>${$$(b.totals.gemini)}</td></tr></table>
-   <p class=muted>Monthly totals include $${C.rates.vpsMonthlyUsdBudget.toFixed(2)} hosting. Local speech is $0/min. Gemini Live is $0.005/min in + $0.018/min out (both directions billed, upper bound).</p>
+   <tr><td>Self-hosted (local speech)</td><td class=n>${$m(a.perMinute.local)}</td><td class=n>${$$(a.totals.local)}</td><td class=n>${$$(b.totals.local)}</td></tr>
+   <tr><td>Gemini Live</td><td class=n>${$m(a.perMinute.gemini)}</td><td class=n>${$$(a.totals.gemini)}</td><td class=n>${$$(b.totals.gemini)}</td></tr></table>
+   <p class=muted>Monthly totals include $${C.rates.vpsMonthlyUsdBudget.toFixed(2)} hosting and a $${C.rates.telephony.localNumberMonthly.toFixed(2)}/mo US local number. Inbound telephony is $${C.rates.telephony.inboundPerMin}/min. Local speech is $0/min. Gemini Live is $0.005/min in + $0.018/min out (both directions billed, upper bound).</p>
    <table><tr><th>Line at 1,000 min</th><th class=n>Self-hosted</th><th class=n>Gemini Live</th></tr>`+
    b.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.local)}</td><td class=n>${v(l.gemini)}</td></tr>`).join('')+
    `<tr><td><b>Total</b></td><td class=n><b>${$$(b.totals.local)}</b></td><td class=n><b>${$$(b.totals.gemini)}</b></td></tr>
@@ -114,6 +114,7 @@ async function costs(){C=C||await api('/api/costs');
    <a href="${src.liveKit}" target=_blank>LiveKit</a>,
    <a href="${src.gemini}" target=_blank>Gemini</a>,
    <a href="${src.deepgram}" target=_blank>Deepgram</a>,
+   <a href="${src.telephony}" target=_blank>Twilio SIP Trunking</a>,
    <a href="${src.stripe}" target=_blank>Stripe</a>,
    <a href="${src.vps}" target=_blank>Hetzner</a>.
    LiveKit Cloud Ship is an optional media host ($50/mo plus published per-minute rates) if you do not run a local livekit-server.

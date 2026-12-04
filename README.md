@@ -19,27 +19,27 @@ A self-hosted, phone-first restaurant ordering stack. It runs free and offline w
 
 ## Unit economics
 
-Public list prices for running the phone agent, computed by [`src/costs.ts`](src/costs.ts) from [`src/costs.json`](src/costs.json). The dashboard shows the same figures. Fetched 2026-12-03/04. List prices, not quotes.
+Public list prices for running the phone agent, computed by [`src/costs.ts`](src/costs.ts) from [`src/costs.json`](src/costs.json). The dashboard shows the same figures. Fetched 2026-12-03/04 (telephony: 2026-12-04). List prices, not quotes.
 
-**Per call minute** (variable voice cost):
+**Per call minute** (variable cost, including inbound telephony):
 
 | Path | per call minute |
 | --- | ---: |
-| Self-hosted local speech (faster-whisper + Kokoro or Piper, as in the demo) | **$0** |
-| Gemini Live audio | **$0.023** ($0.005 in + $0.018 out) |
+| Self-hosted local speech (faster-whisper + Kokoro or Piper, as in the demo) | **$0.0034** (inbound telephony; local speech is $0) |
+| Gemini Live audio | **$0.0264** ($0.023 audio + $0.0034 inbound telephony) |
 
-Gemini Live bills both directions for every minute — an upper bound, since the agent does not talk the whole call. Text tokens for the prompt and tool results are not counted (**unverified**). Free tier: $0, but Google may use free-tier data.
+Gemini Live audio is $0.005/min in + $0.018/min out, billed both directions for every minute — an upper bound, since the agent does not talk the whole call. Text tokens for the prompt and tool results are not counted (**unverified**). Free tier: $0, but Google may use free-tier data. Telephony is [Twilio Elastic SIP Trunking](https://www.twilio.com/en-us/sip-trunking/pricing/us), US local origination $0.0034/min. Outbound (termination) is not counted: this agent takes inbound orders.
 
-**Monthly**, at 150 and 1,000 AI phone minutes, plus a small VPS for the app:
+**Monthly**, at 150 and 1,000 AI phone minutes, plus a small VPS and one US local number:
 
 | Path | 150 min / month | 1,000 min / month |
 | --- | ---: | ---: |
-| Self-hosted (local speech) | **$10.00** | **$10.00** |
-| Gemini Live | **$13.45** | **$33.00** |
+| Self-hosted (local speech) | **$11.66** | **$14.55** |
+| Gemini Live | **$15.11** | **$37.55** |
 
-- **Breakdown:** hosting is $10/mo (Hetzner Cloud shared, from €5.49/mo excl. VAT; $10 budgeted). Gemini Live voice is $3.45 at 150 min and $23.00 at 1,000 min.
+- **Breakdown:** hosting is $10/mo (Hetzner Cloud shared, from €5.49/mo excl. VAT; $10 budgeted). One US local number is $1.15/mo. Inbound telephony is $0.51 at 150 min and $3.40 at 1,000 min. Gemini Live voice is $3.45 at 150 min and $23.00 at 1,000 min.
 - **Payments** sit outside these totals (assumption: 3 min and a $35 ticket per phone order, so 50 orders at 150 min and 333 at 1,000). Stripe 2.9% + $0.30 comes to $65.75 and $437.90 respectively.
-- **Sources:** [LiveKit pricing](https://livekit.com/pricing), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Deepgram pricing](https://deepgram.com/pricing), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud).
+- **Sources:** [LiveKit pricing](https://livekit.com/pricing), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Deepgram pricing](https://deepgram.com/pricing), [Twilio Elastic SIP Trunking (US)](https://www.twilio.com/en-us/sip-trunking/pricing/us), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud).
 - **LiveKit Cloud (optional):** if you run media on LiveKit Cloud Ship instead of a local livekit-server, their list prices are $50/mo plus published agent and telephony per-minute rates. LiveKit Inference also publishes per-minute STT/TTS/LLM rates (Deepgram Nova-3 $0.0048, Aura-2 $0.018, Gemini 3.8 Flash $0.0029) if you use that pipeline instead of local speech.
 - **LLM token note:** Google lists Gemini 3.8 Flash at $0.75 / $3.75 per 1M input/output tokens through 2026-12-31, doubling on 2027-01-01. Prompts measured here were about 1.5–2.1k tokens per model call; at an assumed 4 uncached calls a minute that is about $0.0066/min, or $6.60 at 1,000 min, instead of LiveKit Inference's $0.0029/min rate.
 
@@ -278,7 +278,7 @@ scripts/make-fixtures.ts  derives fixtures from restaurant-site-poc's sample men
 These are not here yet:
 
 - High availability. State is a single JSON file, so this is one process, not HA. The HA path is Postgres for state, stateless app replicas behind a proxy, and LiveKit as its own scaled unit.
-- Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so any LiveKit Cloud telephony line is list price, not measured.
+- Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so the telephony line in the unit-economics table is list price, not measured.
 - Languages other than English and Spanish.
 - Delivery.
 - Loyalty, marketing, a website or online-ordering cart, and a branded app. [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc) covers the site and cart separately.

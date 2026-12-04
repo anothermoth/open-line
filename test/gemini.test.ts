@@ -18,15 +18,16 @@ test("Gemini Live gets one function declaration per shared tool, with plain JSON
   assert.ok(add.parametersJsonSchema.properties.itemId.enum.includes("garlic-knots"), "add_item takes a menu itemId enum");
 });
 
-test("unit economics: Gemini Live is $0.023/min (both directions billed); local speech is $0/min plus hosting", () => {
+test("unit economics: per-minute rates include inbound telephony; monthly totals include a US local number and hosting", () => {
   const r = compare(1000);
   const line = r.lines.find((l) => l.item.startsWith("Gemini Live audio"))!;
   assert.equal(line.gemini, 23);
-  assert.equal(r.perMinute.gemini, 0.023);
-  assert.equal(r.perMinute.local, 0);
-  assert.equal(r.totals.local, 10);
-  assert.equal(r.totals.gemini, 33);
+  assert.equal(r.lines.find((l) => l.item.startsWith("Telephony"))!.local, 4.55);
+  assert.equal(r.perMinute.gemini, 0.0264);
+  assert.equal(r.perMinute.local, 0.0034);
+  assert.equal(r.totals.local, 14.55);
+  assert.equal(r.totals.gemini, 37.55);
   const r150 = compare(150);
-  assert.equal(r150.totals.local, 10);
-  assert.equal(r150.totals.gemini, 13.45);
+  assert.equal(r150.totals.local, 11.66);
+  assert.equal(r150.totals.gemini, 15.11);
 });

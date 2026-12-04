@@ -1,19 +1,22 @@
 // Unit-economics model shared by the dashboard (/api/costs) and the README table.
 import costs from "./costs.json" with { type: "json" };
 
-// local: self-hosted speech (faster-whisper + Kokoro/Piper + the rules planner), $0/min.
-// gemini: the same app with Gemini Live doing hearing, thinking and speaking.
+// local: self-hosted speech (faster-whisper + Kokoro/Piper + the rules planner), $0/min, plus inbound telephony.
+// gemini: the same app with Gemini Live doing hearing, thinking and speaking, plus the same telephony.
 export type Line = { item: string; local: number | string; gemini: number | string; note?: string };
 
 export function compare(minutes: number, c = costs) {
   const r = c.rates, a = c.assumptions;
   const orders = Math.round(minutes / a.minutesPerPhoneOrder), gmv = orders * a.avgTicketUsd;
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  const g = r.geminiLive, geminiPerMin = g.audioInPerMin + g.audioOutPerMin;
+  const g = r.geminiLive, geminiAudioPerMin = g.audioInPerMin + g.audioOutPerMin;
+  const tel = r.telephony, telPerMin = tel.inboundPerMin;
   const host = r.vpsMonthlyUsdBudget;
+  const telephony = r2(tel.localNumberMonthly + minutes * telPerMin);
   const lines: Line[] = [
     { item: "Local speech (STT, TTS, planner)", local: 0, gemini: "—", note: "faster-whisper + Kokoro or Piper + the rules planner, on your CPU, as in the demo" },
-    { item: "Gemini Live audio (in + out)", local: "—", gemini: r2(minutes * geminiPerMin), note: `${g.model}: $${g.audioInPerMin}/min in + $${g.audioOutPerMin}/min out, both billed for every minute (upper bound)` },
+    { item: "Gemini Live audio (in + out)", local: "—", gemini: r2(minutes * geminiAudioPerMin), note: `${g.model}: $${g.audioInPerMin}/min in + $${g.audioOutPerMin}/min out, both billed for every minute (upper bound)` },
+    { item: "Telephony (US local number + inbound)", local: telephony, gemini: telephony, note: `${tel.vendor}: $${tel.localNumberMonthly.toFixed(2)}/mo for one US local number + $${telPerMin}/min inbound (origination). Outbound is not counted.` },
     { item: "Hosting (app + API)", local: host, gemini: host, note: r.vpsNote },
   ];
   const sum = (k: "local" | "gemini") => r2(lines.reduce((s, x) => s + (typeof x[k] === "number" ? (x[k] as number) : 0), 0));
@@ -24,7 +27,7 @@ export function compare(minutes: number, c = costs) {
   };
   return {
     minutes,
-    perMinute: { local: 0, gemini: geminiPerMin },
+    perMinute: { local: telPerMin, gemini: geminiAudioPerMin + telPerMin },
     lines,
     totals: { local: sum("local"), gemini: sum("gemini") },
     payments,

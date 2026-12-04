@@ -213,10 +213,10 @@ await sleep(6000);
 
 // 7. Cost, line by line
 await go(APP + "/"); await into("cost");
-await cap("Unit economics from public list prices (sources linked). Self-hosted local speech is $0 per call minute; Gemini Live is $0.023.");
+await cap("Unit economics from public list prices (sources linked). Per call minute includes inbound telephony: $0.0034 self-hosted, $0.0264 with Gemini Live.");
 await sleep(4500);
 await js("document.getElementById('cost').querySelectorAll('table')[1].scrollIntoView({block:'center'})");
-await cap("At 1,000 AI phone minutes a month, plus hosting. Payments sit outside the totals (assumption: 3 min and $35 per order).");
+await cap("At 1,000 AI phone minutes a month, plus hosting and one US local number. Payments sit outside the totals (assumption: 3 min and $35 per order).");
 await sleep(4000);
 
 // 8. End

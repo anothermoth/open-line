@@ -1,29 +1,55 @@
 {
   "fetched": "2026-12-03/04",
-  "note": "Public list prices, not quotes. Variable voice cost is per call minute; monthly totals add a small VPS for the app. Payments are shown outside the totals.",
+  "note": "Public list prices, not quotes. Variable cost is per call minute (speech plus inbound telephony); monthly totals add a small VPS and one US local number. Payments are shown outside the totals.",
   "assumptions": {
     "minutesPerPhoneOrder": 3,
     "avgTicketUsd": 35,
     "why": "Our assumptions, not sourced. They only affect the payments line, which is shown outside the totals."
   },
   "rates": {
-    "sttPerMin": 0.0048, "sttModel": "Deepgram Nova-3 (LiveKit Inference, Build/Ship)",
-    "ttsPerMin": 0.018, "ttsModel": "Deepgram Aura-2 (LiveKit Inference, Build/Ship)",
-    "llmPerMin": 0.0029, "llmModel": "Gemini 3.8 Flash (LiveKit Inference per-minute rate)",
+    "sttPerMin": 0.0048,
+    "sttModel": "Deepgram Nova-3 (LiveKit Inference, Build/Ship)",
+    "ttsPerMin": 0.018,
+    "ttsModel": "Deepgram Aura-2 (LiveKit Inference, Build/Ship)",
+    "llmPerMin": 0.0029,
+    "llmModel": "Gemini 3.8 Flash (LiveKit Inference per-minute rate)",
     "liveKitShipMonthly": 50,
-    "liveKitAgentMinutesIncluded": 5000, "liveKitAgentPerMin": 0.01,
-    "liveKitInboundMinutesIncluded": 100, "liveKitInboundPerMin": 0.01,
-    "liveKitFreeNumbers": 1, "liveKitNumberMonthly": 1.0,
-    "geminiTokens": { "model": "gemini-3.8-flash", "inPerM": 0.75, "outPerM": 3.75, "note": "Google list price through 2026-12-31; $1.50 / $7.50 from 2027-01-01." },
-    "geminiLive": { "model": "gemini-2.5-flash-native-audio-latest", "audioInPerMin": 0.005, "audioOutPerMin": 0.018, "note": "Google paid-tier list price for Live audio. Both directions billed for every call minute (upper bound: the agent does not talk the whole call). Text tokens for the prompt and tool results are not counted. Free tier: $0, but Google may use the data to improve its products." },
-    "vpsMonthlyEur": 5.49, "vpsMonthlyUsdBudget": 10, "vpsNote": "Hetzner Cloud shared Regular Performance, from EUR 5.49/mo excl. VAT. We budget $10/mo to cover VAT and currency.",
-    "stripePct": 2.9, "stripeFixed": 0.30,
+    "liveKitAgentMinutesIncluded": 5000,
+    "liveKitAgentPerMin": 0.01,
+    "liveKitInboundMinutesIncluded": 100,
+    "liveKitInboundPerMin": 0.01,
+    "liveKitFreeNumbers": 1,
+    "liveKitNumberMonthly": 1.0,
+    "geminiTokens": {
+      "model": "gemini-3.8-flash",
+      "inPerM": 0.75,
+      "outPerM": 3.75,
+      "note": "Google list price through 2026-12-31; $1.50 / $7.50 from 2027-01-01."
+    },
+    "geminiLive": {
+      "model": "gemini-2.5-flash-native-audio-latest",
+      "audioInPerMin": 0.005,
+      "audioOutPerMin": 0.018,
+      "note": "Google paid-tier list price for Live audio. Both directions billed for every call minute (upper bound: the agent does not talk the whole call). Text tokens for the prompt and tool results are not counted. Free tier: $0, but Google may use the data to improve its products."
+    },
+    "vpsMonthlyEur": 5.49,
+    "vpsMonthlyUsdBudget": 10,
+    "vpsNote": "Hetzner Cloud shared Regular Performance, from EUR 5.49/mo excl. VAT. We budget $10/mo to cover VAT and currency.",
+    "stripePct": 2.9,
+    "stripeFixed": 0.3,
     "sources": {
       "liveKit": "https://livekit.com/pricing",
       "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
       "deepgram": "https://deepgram.com/pricing",
       "vps": "https://www.hetzner.com/cloud",
-      "stripe": "https://stripe.com/pricing"
+      "stripe": "https://stripe.com/pricing",
+      "telephony": "https://www.twilio.com/en-us/sip-trunking/pricing/us"
+    },
+    "telephony": {
+      "vendor": "Twilio Elastic SIP Trunking",
+      "localNumberMonthly": 1.15,
+      "inboundPerMin": 0.0034,
+      "note": "US local number $1.15/mo plus inbound (origination) $0.0034/min. Outbound (termination) is not counted: this agent takes inbound orders. Emergency calling, recording, and taxes are not counted."
     }
   }
 }
