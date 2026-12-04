@@ -1,0 +1,13 @@
+case                                         engine                    TTFA p50  TTFA p95  total p50  audio s
+en add (Got it: + item + fixed follow-up)    kokoro af_heart                3ms       5ms      483ms  6.4
+en add (Got it: + item + fixed follow-up)    piper lessac-medium           68ms      77ms       68ms  7.0
+en read-back (long first sentence)           kokoro af_heart              376ms     408ms      882ms  7.2
+en read-back (long first sentence)           piper lessac-medium          123ms     168ms      124ms  8.0
+en cold (no cacheable lead-in)               kokoro af_heart              291ms     305ms      701ms  4.6
+en cold (no cacheable lead-in)               piper lessac-medium           72ms      81ms       73ms  4.9
+es add (Anotado: + item + fixed follow-up)   kokoro ef_dora                 2ms     155ms      399ms  5.3
+es add (Anotado: + item + fixed follow-up)   piper es_MX-ald-medium        67ms      72ms       70ms  6.6
+es read-back (long first sentence)           kokoro ef_dora               251ms     290ms      835ms  8.0
+es read-back (long first sentence)           piper es_MX-ald-medium       113ms     149ms      114ms  9.4
+es cold (no cacheable lead-in)               kokoro ef_dora               247ms     274ms      631ms  4.9
+es cold (no cacheable lead-in)               piper es_MX-ald-medium        84ms      90ms       85ms  5.5

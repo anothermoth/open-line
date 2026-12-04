@@ -118,7 +118,7 @@ if (process.env.GEMINI_SEGMENT !== "off") {
   await sleep(2500);
   const before = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
   gem = await spokenCall({ name: "gemini", callerVoice: "em_alex", env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? "/tmp/gdump" },
-    lines: ["Hola, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
+    lines: ["Buenas tardes, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
     captions: [[0, "tr", "Caller orders in Spanish. Gemini calls <code>add_item</code> twice; the server checks every item against the menu and the caller's own words."], [17, "tr", "<code>confirm_order</code> returns the read-back; Gemini reads it out and waits for a yes. It cannot submit before that."], [27, "tickets", "Yes → <code>submit_order</code> → ticket in the kitchen, pay link texted."]] });
   const after = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.orders);
   const fresh = after.filter((o: any) => !before.has(o.id));
@@ -188,20 +188,20 @@ await go(card("Evals", `<table style="border-collapse:collapse;font-size:27px" c
 ${row("before fixes (8 scenarios)", b)}${row("after fixes (8)", a)}${row("model alone, +2 Spanish (10)", off)}${row("model + rules fallback (10)", on)}${row("local rules planner (10)", l)}</table>
 <p style="color:#9aa;font-size:22px">English 8 + Spanish 2 scenarios, same scoring every run. The fallback lifts the model's score because the rules finish what it can't.</p>`));
 await cap("Honest numbers: the 3B model alone is far from 8/8. The fixes make wrong orders rare, and the fallback finishes the rest.");
-await sleep(7500);
+await sleep(6000);
 
 // 7. Cost, line by line
 await go(APP + "/"); await into("cost");
 await cap("Cost, line by line, from public list prices (sources linked). Things Open Line doesn't offer (app, marketing, support, POS hardware) are excluded from both sides.");
-await sleep(5000);
+await sleep(4500);
 await js("document.getElementById('cost').querySelectorAll('table')[1].scrollIntoView({block:'center'})");
 await cap("At 1,000 AI phone minutes a month. Payments sit outside the totals (assumption: 3 min and $35 per order).");
-await sleep(4500);
+await sleep(4000);
 
 // 8. End
 await go(card("Open Line", `<p>github.com/anothermoth/open-line</p><p style="color:#9aa">Evals, latency traces, and cost model are in the repo. Unverified items are marked in the README.</p>`));
 await cap("Not affiliated with Owner.com or Hearth Pizzeria. Prices are public list prices fetched Dec 3–4, 2026; estimates, not quotes.");
-await sleep(3500);
+await sleep(3000);
 recording = false; await grab; chrome.kill();
 
 // Assemble: each frame shown until the next one's timestamp; each call's audio placed at its real start time.
