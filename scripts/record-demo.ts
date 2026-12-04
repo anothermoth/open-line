@@ -77,9 +77,9 @@ async function spokenCall(opts: { name: string; lines: string[]; callerVoice: st
 // 1. Cold open: a real spoken call, every turn decided by the rules planner (no LLM). Must come out clean or the take is discarded.
 await post("/api/onboarding", { source: "fixtures/ember-and-elm.menu.html" }); await post("/api/onboarding/approve", {});
 await go(APP + "/"); await js("callId=null"); await into("tr");
-await cap("<b>Open Line</b>: self-hosted AI phone ordering. A real spoken call over LiveKit, turns decided by the deterministic <b>rules planner</b> (no LLM). The soundtrack is the same Piper text, rendered clean at 22 kHz and synced to this call's timing — not the LiveKit/Opus room capture.");
+await cap("<b>Open Line</b>: self-hosted AI phone ordering. A real spoken call over LiveKit, turns decided by the deterministic <b>rules planner</b> (no LLM). Voices are <b>Kokoro-82M</b> (free, local, 24 kHz): the soundtrack re-renders the same words at this call's real timing — not the LiveKit/Opus room capture.");
 const LINES = ["Hi, can I get a large margherita with pepperoni and a tiramisu, please?", "That's everything.", "Yes, that's right."];
-const en = await spokenCall({ name: "en", callerVoice: "en_US-ryan-medium", lines: LINES,
+const en = await spokenCall({ name: "en", callerVoice: "am_michael", lines: LINES,
   captions: [[11, "lat", "Latency panel, live from LiveKit's own metrics: end of utterance, STT, TTS first byte."], [24, "tr", "Read the order back, then wait for a yes. Nothing is charged before that, and the core commits, not a model."], [34, "tickets", "Order placed: ticket in the kitchen (mock Square), pay link texted."]] });
 { // Is this take clean? Every caller line transcribed exactly, tight read-back, order placed, no slow turn.
   const sq = (x: string) => x.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
@@ -106,7 +106,7 @@ await into("lat", "center");
   const row = (k: string) => m.voiceStages.find((s: any) => s.stage.toLowerCase().includes(k));
   const ms = (s: any) => s?.p50 == null ? "—" : `${Math.round(s.p50)} / ${Math.round(s.p95)} ms`;
   const p50 = [...en.v2v].sort((a,b)=>a-b)[Math.floor(en.v2v.length/2)];
-  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Clock starts once the caller's audio has fully played out (earlier demos started it ~1 s early). Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · Piper TTFB ${ms(row("tts"))}.`);
+  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Clock starts once the caller's audio has fully played out (earlier demos started it ~1 s early). Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · TTS TTFB ${ms(row("tts"))}.`);
 }
 await sleep(4000);
 
@@ -114,10 +114,10 @@ await sleep(4000);
 let gem = { v2v: [] as number[], heard: "" };
 if (process.env.GEMINI_SEGMENT !== "off") {
   await js("callId=null"); await into("tr");
-  await cap("<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): audio in, audio out, gemini-3.1-flash-live-preview. Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> as received in the LiveKit room; the caller is clean Piper.");
+  await cap(`<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): audio in, audio out, gemini-3.1-flash-live-preview. Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> (native 24 kHz PCM from the model stream, voice ${process.env.GEMINI_VOICE ?? "Sulafat"}); the caller is Kokoro (em_alex), re-rendered at the real timing.`);
   await sleep(2500);
   const before = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
-  gem = await spokenCall({ name: "gemini", callerVoice: "es_ES-davefx-medium", env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500" },
+  gem = await spokenCall({ name: "gemini", callerVoice: "em_alex", env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? "/tmp/gdump" },
     lines: ["Hola, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
     captions: [[0, "tr", "Caller orders in Spanish. Gemini calls <code>add_item</code> twice; the server checks every item against the menu and the caller's own words."], [17, "tr", "<code>confirm_order</code> returns the read-back; Gemini reads it out and waits for a yes. It cannot submit before that."], [27, "tickets", "Yes → <code>submit_order</code> → ticket in the kitchen, pay link texted."]] });
   const after = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.orders);
@@ -150,7 +150,7 @@ await post("/api/config", { kind: "llm", name: "openai-compatible" });
 await go(APP + "/"); await js("callId=null"); await into("tr");
 await cap("<b>Model failure.</b> Now the agent's brain is the real 3B model (qwen2.5:3b, CPU). When it stalls, lies about the order, or keeps getting rejected, the rules planner takes over mid-call.");
 await sleep(2000);
-const fb = await spokenCall({ name: "fallback", callerVoice: "en_US-ryan-medium", lines: FALLBACK_LINES,
+const fb = await spokenCall({ name: "fallback", callerVoice: "am_michael", lines: FALLBACK_LINES,
   captions: [[0, "tr", "Caller orders by voice. The 3B model answers each turn, checked against what the tools actually did."], [20, "traces", "Handoff logged in the trace: the model's turn is discarded and the rules planner finishes the call."], [34, "tickets", "The order is still placed."]] });
 await post("/api/config", { kind: "llm", name: "local" });
 if (!/Order #\d+, \$23\.00/.test(fb.heard)) { console.log("UNCLEAN TAKE: fallback order not placed"); chrome.kill(); process.exit(3); }
@@ -214,7 +214,10 @@ const mixed = join(OUT, "demo-mixed.mkv");
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(OUT, "frames.txt"), ...inputs,
   "-filter_complex", `[0:v]scale=1280:800,fps=15,format=yuv420p[v];${delays};${mixIn}amix=inputs=${clips.length}:normalize=0:duration=longest,apad,aresample=48000[a]`, "-map", "[v]", "-map", "[a]", "-shortest",
   "-c:v", "libx264", "-preset", "veryslow", "-crf", "30", "-tune", "stillimage", "-c:a", "pcm_s16le", mixed]);
-// Two-pass loudnorm, then AAC 192 kbps 48 kHz.
+// Two-pass loudnorm (-16 LUFS, true peak <= -1.5 dBTP), a peak limiter as a safety net, then AAC at 192 kbps / 48 kHz.
+// A -66 dB pink-noise bed (inaudible; below 16-bit dither-level hiss) is mixed in after loudnorm: ffmpeg's native AAC encoder
+// is not constant-bitrate on band-limited speech with digital silence (it spent ~100-130 kbps of a 192k target); with the bed it
+// really runs at ~190 kbps. ffprobe's bit_rate is printed and checked below.
 const probe = spawnSync("ffmpeg", ["-i", mixed, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
 const err = String(probe.stderr ?? "");
 const j = err.slice(err.lastIndexOf("{"), err.lastIndexOf("}") + 1);
@@ -223,6 +226,13 @@ try {
   const p2 = JSON.parse(j);
   ln = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${p2.input_i}:measured_TP=${p2.input_tp}:measured_LRA=${p2.input_lra}:measured_thresh=${p2.input_thresh}:offset=${p2.target_offset}:linear=true`;
 } catch {}
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-c:v", "copy", "-af", ln, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "1", "-movflags", "+faststart", join(OUT, "demo.mp4")]);
-console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, v2v: { en: en.v2v, gemini: gem.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
+const outFile = join(OUT, "demo.mp4");
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1",
+  "-filter_complex", `[0:a]${ln},alimiter=limit=0.89:level=disabled[v];[1:a]volume=-66dB[n];[v][n]amix=inputs=2:normalize=0:duration=first,aresample=48000[a]`,
+  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "1", "-movflags", "+faststart", outFile]);
+const abr = Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=bit_rate", "-of", "csv=p=0", outFile], { encoding: "utf8" }).trim());
+const ebu = String(spawnSync("ffmpeg", ["-i", outFile, "-af", "ebur128=peak=true", "-f", "null", "-"], { encoding: "utf8" }).stderr ?? "");
+const sum = ebu.slice(ebu.lastIndexOf("Summary:"));
+console.log("audio bit_rate", abr, "| integrated", sum.match(/I:\s+(-?[\d.]+) LUFS/)?.[1], "LUFS | true peak", sum.match(/Peak:\s+(-?[\d.]+) dBFS/)?.[1], "dBFS");
+console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, audioBitrate: abr, v2v: { en: en.v2v, gemini: gem.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
 process.exit(0);

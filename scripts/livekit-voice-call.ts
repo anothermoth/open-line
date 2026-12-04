@@ -152,7 +152,12 @@ if (RAW_AGENT) {
       const pcm24 = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
       let lead = 0; while (lead < pcm24.length && Math.abs(pcm24[lead]) < 600) lead++;
       const startSample = Math.round(((replied[k].agentStartMs! / 1000) * SR) - (lead / 24000) * SR);
-      mix(to48k(pcm24, 24000), Math.max(0, startSample));
+      // Level-match to the Kokoro voices (active-speech RMS ~0.075) so the segments sit together before the final loudnorm.
+      let acc = 0, cnt = 0; for (const v of pcm24) if (Math.abs(v) > 800) { acc += (v / 32768) ** 2; cnt++; }
+      const gain = Math.min(4, Math.max(0.5, 0.075 / Math.sqrt(acc / Math.max(1, cnt))));
+      const peak = pcm24.reduce((m, v) => Math.max(m, Math.abs(v)), 1) / 32768;
+      const g = Math.min(gain, 0.9 / peak);
+      mix(to48k(pcm24.map((v) => Math.round(v * g)) as unknown as Int16Array, 24000), Math.max(0, startSample));
     });
     agentSource = `gemini-native-24k (${files.length} replies)`;
   } else {
