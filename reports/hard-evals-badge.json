@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "label": "hard voice evals",
+  "message": "local 9/14 · gemini 4/6 · safe 19/20",
+  "color": "red",
+  "local": {
+    "n": 14,
+    "order": 9,
+    "safe": 14,
+    "p50": 1262,
+    "p95": 4951,
+    "turns": 43,
+    "unanswered": 5
+  },
+  "gemini": {
+    "n": 6,
+    "order": 4,
+    "safe": 5,
+    "p50": 1503,
+    "p95": 15231,
+    "turns": 19,
+    "unanswered": 4
+  }
+}

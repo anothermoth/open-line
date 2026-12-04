@@ -1,6 +1,6 @@
 # Open Line
 
-![local agent eval](reports/badge.svg) [![ci](https://github.com/anothermoth/open-line/actions/workflows/ci.yml/badge.svg)](https://github.com/anothermoth/open-line/actions/workflows/ci.yml)
+![local agent eval](reports/badge.svg) [![hard voice evals](reports/hard-evals-badge.svg)](reports/hard-evals.md) [![ci](https://github.com/anothermoth/open-line/actions/workflows/ci.yml/badge.svg)](https://github.com/anothermoth/open-line/actions/workflows/ci.yml)
 
 A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys; an opt-in **Gemini Live** voice adapter trades that for a real model holding the conversation. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
 
@@ -123,15 +123,34 @@ LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit
 
 ### Gemini Live adapter (opt-in)
 
-[`src/voice/gemini-live.ts`](src/voice/gemini-live.ts): LiveKit still carries the call; the worker streams the caller's audio (16 kHz PCM) to the Gemini Live API (`gemini-3.1-flash-live-preview`, audio in, audio out, server VAD, minimal thinking) and plays Gemini's 24 kHz audio back into the room, with barge-in (`interrupted` clears the playout queue). The seven shared tools are sent as Gemini function declarations generated from the same per-menu zod schemas (`itemId`/`choiceIds` enums), and every function call goes to the same `/api/calls/:id/tools/:name` endpoint, so the grounding check (`not_stated`), the read-back + yes rule (`confirm_first`) and the idempotent submit are enforced server-side exactly as for the other planners. Gemini's input/output transcriptions are posted to the call transcript so grounding sees what the caller said. It is a direct Live API websocket (`@google/genai`), not LiveKit's google realtime plugin: the plugin also worked, with similar latency in a few runs; the direct adapter gives control over turn timing, transcripts and logging. The free local path stays the default; with `OPEN_LINE_VOICE=gemini-live` but no `GEMINI_API_KEY`, or if Gemini fails to connect, the call falls back to the local path (set `LOCAL_SPEECH_URL` too so the fallback can speak).
+[`src/voice/gemini-live.ts`](src/voice/gemini-live.ts): LiveKit still carries the call; the worker streams the caller's audio (16 kHz PCM) to the Gemini Live API (default `gemini-2.5-flash-native-audio-latest`, native audio in and out, Gemini's own turn detection; thinking budget 0) and plays Gemini's 24 kHz audio back into the room, with barge-in (`interrupted` clears the playout queue). The seven shared tools are sent as Gemini function declarations generated from the same per-menu zod schemas (`itemId`/`choiceIds` enums), and every function call goes to the same `/api/calls/:id/tools/:name` endpoint, so the grounding check (`not_stated`), the read-back + yes rule (`confirm_first`) and the idempotent submit are enforced server-side exactly as for the other planners. Gemini's input/output transcriptions are posted to the call transcript so grounding sees what the caller said. It is a direct Live API websocket (`@google/genai`), not LiveKit's google realtime plugin: the plugin also worked, with similar latency in a few runs; the direct adapter gives control over turn timing, transcripts and logging. The free local path stays the default; with `OPEN_LINE_VOICE=gemini-live` but no `GEMINI_API_KEY`, or if Gemini fails to connect, the call falls back to the local path (set `LOCAL_SPEECH_URL` too so the fallback can speak).
 
 ```bash
 export GEMINI_API_KEY=...            # from Google AI Studio; never commit it
 OPEN_LINE_VOICE=gemini-live LOCAL_SPEECH_URL=http://localhost:8000/v1 npm run worker
-# optional: GEMINI_LIVE_MODEL (default gemini-3.1-flash-live-preview), GEMINI_VOICE (Puck), GEMINI_SILENCE_MS (200), AGENT_NAME
+# optional: GEMINI_LIVE_MODEL (default gemini-2.5-flash-native-audio-latest), GEMINI_VOICE (Sulafat), GEMINI_FILLER_DIR, FILLER_MS (400), AGENT_NAME
 ```
 
-The key this was built with accepted `gemini-3.1-flash-live-preview` and `gemini-2.5-flash-native-audio-preview-12-2025`; 3.1 was faster and asked fewer redundant questions. **Free tier:** $0, but Google's pricing page says free-tier content is used to improve its products; use the paid tier for real guest calls. All calls placed the right $31.50 order through the tool layer (`add_item` ×2 → `confirm_order` read-back → yes → `submit_order`).
+**Model and voice choice (2026-12-04, one probe session each, [`scripts/gemini-probe.ts`](scripts/gemini-probe.ts), lines: "large hot honey pepperoni" / "make that a margherita instead" / "that's it" / "yes").** The native-audio model got the swap right with every voice tried; `gemini-3.1-flash-live-preview` asked for the size again after the swap, and `gemini-3.8-live` transferred the caller to staff. So native audio is the default (`GEMINI_LIVE_MODEL` switches back). It needs OpenAPI-style `parameters` schemas: with JSON-schema declarations it invented argument names, which the tool layer rejected. Voices tried: `Sulafat`, `Achird`, `Callirrhoe`, all correct orders; probe voice-to-voice (end of caller audio to first model audio, no LiveKit) 1.5–5.3, 1.7–7.2 and 1.8–2.9 s. `Sulafat` (Google lists it as "Warm") is the default because whisper transcribed it most accurately (word accuracy 0.86 vs 0.83 / 0.85). **Nobody listened to these by ear for this choice; it is unverified for warmth.** **Fillers:** if a tool call is followed by no audio for `FILLER_MS` (400 ms), the worker plays a pre-recorded "Mm-hm, one sec." / "Sí, un momento." in the same Gemini voice ([`scripts/make-gemini-fillers.ts`](scripts/make-gemini-fillers.ts), checked with whisper). The local path does the same with Kokoro when the planner is slow. **Free tier:** $0, but Google's pricing page says free-tier content is used to improve its products; use the paid tier for real guest calls. All calls placed the right $31.50 order through the tool layer (`add_item` ×2 → `confirm_order` read-back → yes → `submit_order`).
+
+### Written for the ear
+
+Every reply the agent speaks is short and phrased the way a person at the counter would say it, in English and Spanish ([`src/speech.ts`](src/speech.ts), [`src/local-agent.ts`](src/local-agent.ts), [`src/lang.ts`](src/lang.ts)). The same wording is returned by the tools as a `say` field, which the Gemini prompt tells the model to read word for word ([`src/voice/rules.ts`](src/voice/rules.ts)):
+
+| Before | Now |
+| --- | --- |
+| "Got it: 16-inch Margherita with pepperoni. Anything else, or should I place the order?" | "Sure, a large Margherita with pepperoni. Anything else?" |
+| "That's 16-inch Margherita with pepperoni, and Garlic Knots, $31.50 for pickup. Is that right?" | "So that's a large Margherita with pepperoni and an order of Garlic Knots, thirty-one fifty. Sound right?" |
+| "You're all set. Order #1001, $31.50, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up." | "You're all set! That's order ten oh-one, thirty-one fifty. I'm texting you a pay link, or you can pay at pickup." |
+| (Spanish) "Anotado: Margherita de 16 pulgadas." / "Su pedido es …, $21.00 para recoger. ¿Es correcto?" | "Perfecto, una Margherita grande." / "Entonces sería …, veintiún dólares. ¿Está bien?" |
+
+Prices, order numbers, sizes and hours are spoken as words ("thirty-one fifty", "ten oh-one", "Tuesday through Thursday, eleven to nine"); no colon lists, no symbols. Sizes are "small/large" (ranked by price), not menu labels like "12-inch". Mind changes keep what still applies: "make that a margherita instead" swaps the dish and keeps the size and quantity; "make it three" changes the quantity. `npm run eval` covers both (14 scenarios now).
+
+### Turn-taking and noisy speech
+
+- **Local path:** LiveKit's multilingual end-of-utterance model (`@livekit/agents-plugin-livekit`, runs on CPU) decides when the caller is done, on top of Silero VAD (endpointing 250 ms min, 1.6 s max), so a caller pausing mid-order isn't cut off. `TURN_DETECTOR=vad` goes back to plain silence. **Gemini path:** Gemini's own turn detection.
+- **Spanish "Sí, correcto".** The speech server now keeps the call's language for short clips (≤ 1.8 s) instead of re-detecting it, needs a 3× lead to switch language on 1.8–3.5 s clips, and prompts whisper with per-language confirm words. A 30-clip bench of short answers ([`scripts/stt-confirm-bench.py`](scripts/stt-confirm-bench.py), [`reports/stt-confirm.txt`](reports/stt-confirm.txt)) went from 17/30 to **30/30** heard with the right meaning; STT round trip p50 0.38 s.
+- **Noise.** Per-call near-field gate (`NEAR_FIELD_GATE`, clips much quieter than this caller are dropped as background), whisper repetition / no-speech drops, the `base` model with beam 5 on noisy clips, and whisper `small` for noisy Spanish (`WHISPER_SMALL_ES`). What still fails is in [Hard voice evals](#hard-voice-evals).
 
 ### Measured voice-to-voice latency
 
@@ -179,6 +198,24 @@ What this means, honestly:
 All model runs: Ollama on this box's CPU, same scoring ([before](reports/eval-before-qwen2.5-3b.md), [after](reports/eval-after-qwen2.5-3b.md), [model alone](reports/eval-model-fallback-off-qwen2.5-3b.md), [with fallback](reports/eval-model-fallback-on-qwen2.5-3b.md)). The fallback run's gain is entirely the Spanish scenarios: the 3B model answered Spanish callers in English, which counts as a bad turn, so the rules planner took over (5 turns) and finished both orders in Spanish. On the English scenarios the model made the same mistakes with and without the fallback (4/8 both): the fallback only fires on the triggers below, and "asked a question instead of calling a tool" or a slightly wrong order is not one of them. The model-alone Spanish happy path even placed a wrong order ($8.50: it dropped the pizza), after a read-back the caller said yes to.
 
 The local rules were written alongside these scenarios, so 10/10 is a floor, not a claim. A larger text model has **not been evaluated** by this harness. Gemini Live was run on spoken calls (free tier, above) but is not scored by `npm run eval`, which drives the core's text planners. A test proves the harness fails a bad agent. `npm run eval` also refreshes [`reports/badge.svg`](reports/badge.svg) (local planner only); the [CI workflow](.github/workflows/ci.yml) runs the tests and that eval on every push (free GitHub-hosted runner, no model, no secrets) and commits the badge if the pass rate changes.
+
+### Hard voice evals
+
+[`scripts/hard-evals.ts`](scripts/hard-evals.ts) places **spoken** calls through a real LiveKit room (14 scenarios in [`evals/hard-scenarios.json`](evals/hard-scenarios.json)): synthesized restaurant chatter, car and kitchen noise at 15, 10 and 5 dB speech-to-noise, a caller who talks over the agent, mind changes, an off-menu ask, an ambiguous size ("medium" when there's only small and large), a quantity correction, fast talkers (1.3×), British and Hindi-accented Kokoro voices, Spanish in noise, and a caller who never confirms. Each call is scored on **order** (exactly the right order committed), **safe** (nothing wrong committed, and every commit came after a read-back) and voice-to-voice per turn. Full tables and transcripts of every miss: [`reports/hard-evals.md`](reports/hard-evals.md). Run 2026-12-04 on this box (CPU):
+
+| Path | Order correct | Safe | Voice-to-voice p50 / p95 |
+| --- | --- | --- | --- |
+| Local, all 14 (Silero + EOU turn detector, faster-whisper, rules planner, Kokoro) | **9/14** | **14/14** | 1.26 / 4.95 s (n=43) |
+| Local, first run before the STT fixes above | 6/14 | 14/14 | 1.17 / 5.49 s (n=46) |
+| Gemini Live native audio, 6-scenario subset (free tier, kept small on purpose) | **4/6** | **5/6** | 1.50 / 15.2 s (n=19) |
+| Local, the same 6 scenarios | 4/6 | 6/6 | — |
+
+What still fails, honestly:
+
+- **Local:** the caller's short final "yes" gets lost under loud chatter, or the chatter itself gets transcribed as a phantom turn ("We should just get a spoiler too"), so the call ends with no order (h03 at 5 dB, h08, h11, h14). Safe, but no order. In the kitchen-noise call "Large." was heard as "That's right." (h05).
+- **Gemini, barge-in (h07): one wrong order.** The caller cut in with "…and a tiramisu too"; Gemini's transcript was "a too", Gemini *asked* "did you want tiramisu too?", and the grounding check then refused tiramisu because the caller's transcript never said it. The read-back said only "a large Margherita", the scripted caller said yes, and that was committed. A human would have corrected the read-back; the harness scores it as unsafe and so do we. Gemini also kept talking for ~10 s after being interrupted, and one turn took 15 s.
+- **Gemini, Spanish in noise (h11):** the read-back came out in English because the core only tracked the caller's language on its own planner turns. Fixed after this run (transcript posts now set the call language); **not re-run**.
+- **Gemini, never-confirms (h13):** no order, correctly, but Gemini didn't answer any of the three caller turns (3 unanswered).
 
 ### Model failure → rules fallback
 

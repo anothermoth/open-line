@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, normalize } from "node:path";
 import { createApp, ROOT } from "./app.ts";
 import { money } from "./util.ts";
+import { detectLang } from "./lang.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const app = createApp({ dataDir: process.env.DATA_DIR ?? join(ROOT, "data"), env: process.env, baseUrl: process.env.BASE_URL ?? `http://localhost:${PORT}` });
@@ -42,7 +43,11 @@ createServer(async (req, res) => {
       const call = app.calls.get(m[1]);
       if (!call) return json(404, { error: "unknown call" });
       const data = JSON.parse(await body(req));
-      if (m[2] === "metrics") (call.metrics ??= []).push(data); else call.transcript.push(data);
+      if (m[2] === "metrics") (call.metrics ??= []).push(data);
+      else { // caller lines from an audio-to-audio model (Gemini Live): the tools' spoken wording follows the caller's language
+        call.transcript.push(data);
+        const lang = data.who === "guest" && typeof data.text === "string" ? detectLang(data.text) : null; if (lang) call.lang = lang;
+      }
       return json(200, { ok: true });
     }
     if (req.method === "GET" && p === "/api/metrics") return json(200, app.metrics());

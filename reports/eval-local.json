@@ -1,6 +1,6 @@
 {
   "planner": "local",
-  "ranAt": "2026-12-04T18:51:54.765Z",
+  "ranAt": "2026-12-04T19:19:16.939Z",
   "sloMs": 1000,
   "summary": {
     "scenarios": 14,
@@ -10,19 +10,19 @@
     "turns": 52,
     "latencyMs": {
       "plan": {
-        "p50": 0.26,
-        "p95": 1.35,
-        "max": 2.45
+        "p50": 0.35,
+        "p95": 1,
+        "max": 3.93
       },
       "tool": {
-        "p50": 0.31,
-        "p95": 1.16,
-        "max": 2.47
+        "p50": 0.41,
+        "p95": 2.52,
+        "max": 4.4
       },
       "total": {
-        "p50": 0.57,
-        "p95": 2.59,
-        "max": 4.92
+        "p50": 0.74,
+        "p95": 3.4,
+        "max": 8.33
       }
     },
     "sloBreaches": 0,
@@ -50,9 +50,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        4.92,
-        1.53,
-        2.82
+        8.33,
+        1.57,
+        3.64
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -70,10 +70,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 2.45,
-            "tool": 2.47,
+            "plan": 3.93,
+            "tool": 4.4,
             "tts": null,
-            "total": 4.92
+            "total": 8.33
           }
         },
         {
@@ -90,10 +90,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.37,
-            "tool": 1.16,
+            "plan": 0.53,
+            "tool": 1.04,
             "tts": null,
-            "total": 1.53
+            "total": 1.57
           }
         },
         {
@@ -108,10 +108,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.75,
-            "tool": 2.07,
+            "plan": 0.91,
+            "tool": 2.73,
             "tts": null,
-            "total": 2.82
+            "total": 3.64
           }
         }
       ]
@@ -126,10 +126,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        1.1,
-        1.29,
-        0.32,
-        0.54
+        1.5,
+        1.44,
+        0.37,
+        0.61
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -145,10 +145,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.54,
-            "tool": 0.56,
+            "plan": 0.76,
+            "tool": 0.74,
             "tts": null,
-            "total": 1.1
+            "total": 1.5
           }
         },
         {
@@ -163,10 +163,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.91,
-            "tool": 0.38,
+            "plan": 1,
+            "tool": 0.44,
             "tts": null,
-            "total": 1.29
+            "total": 1.44
           }
         },
         {
@@ -183,10 +183,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.11,
+            "plan": 0.25,
+            "tool": 0.12,
             "tts": null,
-            "total": 0.32
+            "total": 0.37
           }
         },
         {
@@ -201,10 +201,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.14,
-            "tool": 0.4,
+            "plan": 0.19,
+            "tool": 0.42,
             "tts": null,
-            "total": 0.54
+            "total": 0.61
           }
         }
       ]
@@ -219,9 +219,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.73,
+        0.74,
         0.32,
-        0.53
+        0.65
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -239,10 +239,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.35,
-            "tool": 0.38,
+            "plan": 0.37,
+            "tool": 0.37,
             "tts": null,
-            "total": 0.73
+            "total": 0.74
           }
         },
         {
@@ -259,8 +259,8 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.11,
+            "plan": 0.23,
+            "tool": 0.09,
             "tts": null,
             "total": 0.32
           }
@@ -277,10 +277,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.18,
-            "tool": 0.35,
+            "plan": 0.24,
+            "tool": 0.41,
             "tts": null,
-            "total": 0.53
+            "total": 0.65
           }
         }
       ]
@@ -295,10 +295,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.64,
-        1.09,
-        0.3,
-        0.49
+        0.81,
+        1.52,
+        0.68,
+        0.89
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -314,10 +314,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.33,
-            "tool": 0.31,
+            "plan": 0.38,
+            "tool": 0.43,
             "tts": null,
-            "total": 0.64
+            "total": 0.81
           }
         },
         {
@@ -334,10 +334,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.5,
-            "tool": 0.59,
+            "plan": 0.63,
+            "tool": 0.89,
             "tts": null,
-            "total": 1.09
+            "total": 1.52
           }
         },
         {
@@ -354,10 +354,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.09,
+            "plan": 0.5,
+            "tool": 0.18,
             "tts": null,
-            "total": 0.3
+            "total": 0.68
           }
         },
         {
@@ -372,10 +372,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.16,
-            "tool": 0.33,
+            "plan": 0.34,
+            "tool": 0.55,
             "tts": null,
-            "total": 0.49
+            "total": 0.89
           }
         }
       ]
@@ -390,8 +390,8 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.65,
-        0.39
+        1.12,
+        0.97
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -407,10 +407,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.32,
-            "tool": 0.33,
+            "plan": 0.51,
+            "tool": 0.61,
             "tts": null,
-            "total": 0.65
+            "total": 1.12
           }
         },
         {
@@ -425,10 +425,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.15,
-            "tool": 0.24,
+            "plan": 0.47,
+            "tool": 0.5,
             "tts": null,
-            "total": 0.39
+            "total": 0.97
           }
         }
       ]
@@ -443,10 +443,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.7,
-        0.28,
-        0.73,
-        0.46
+        0.82,
+        0.37,
+        0.6,
+        0.35
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -462,10 +462,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.4,
-            "tool": 0.3,
+            "plan": 0.41,
+            "tool": 0.41,
             "tts": null,
-            "total": 0.7
+            "total": 0.82
           }
         },
         {
@@ -482,10 +482,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.07,
+            "plan": 0.28,
+            "tool": 0.09,
             "tts": null,
-            "total": 0.28
+            "total": 0.37
           }
         },
         {
@@ -500,10 +500,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.14,
-            "tool": 0.59,
+            "plan": 0.17,
+            "tool": 0.43,
             "tts": null,
-            "total": 0.73
+            "total": 0.6
           }
         },
         {
@@ -518,10 +518,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.4,
+            "plan": 0.29,
             "tool": 0.06,
             "tts": null,
-            "total": 0.46
+            "total": 0.35
           }
         }
       ]
@@ -536,9 +536,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        1.1,
-        0.26,
-        0.16
+        1.11,
+        0.29,
+        0.19
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -554,10 +554,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.76,
-            "tool": 0.34,
+            "plan": 0.75,
+            "tool": 0.36,
             "tts": null,
-            "total": 1.1
+            "total": 1.11
           }
         },
         {
@@ -572,10 +572,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.25,
+            "plan": 0.28,
             "tool": 0.01,
             "tts": null,
-            "total": 0.26
+            "total": 0.29
           }
         },
         {
@@ -590,10 +590,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.15,
+            "plan": 0.18,
             "tool": 0.01,
             "tts": null,
-            "total": 0.16
+            "total": 0.19
           }
         }
       ]
@@ -608,9 +608,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.57,
-        0.23,
-        0.59
+        0.65,
+        0.25,
+        0.54
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -626,10 +626,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.32,
-            "tool": 0.25,
+            "plan": 0.36,
+            "tool": 0.29,
             "tts": null,
-            "total": 0.57
+            "total": 0.65
           }
         },
         {
@@ -646,10 +646,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.17,
-            "tool": 0.06,
+            "plan": 0.18,
+            "tool": 0.07,
             "tts": null,
-            "total": 0.23
+            "total": 0.25
           }
         },
         {
@@ -664,10 +664,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.12,
-            "tool": 0.47,
+            "plan": 0.13,
+            "tool": 0.41,
             "tts": null,
-            "total": 0.59
+            "total": 0.54
           }
         }
       ]
@@ -682,10 +682,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.61,
-        0.95,
-        0.24,
-        0.5
+        0.69,
+        1.43,
+        0.57,
+        0.84
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -701,10 +701,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.32,
-            "tool": 0.29,
+            "plan": 0.35,
+            "tool": 0.34,
             "tts": null,
-            "total": 0.61
+            "total": 0.69
           }
         },
         {
@@ -721,10 +721,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.43,
-            "tool": 0.52,
+            "plan": 0.62,
+            "tool": 0.81,
             "tts": null,
-            "total": 0.95
+            "total": 1.43
           }
         },
         {
@@ -741,10 +741,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.17,
-            "tool": 0.07,
+            "plan": 0.39,
+            "tool": 0.18,
             "tts": null,
-            "total": 0.24
+            "total": 0.57
           }
         },
         {
@@ -759,10 +759,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.12,
-            "tool": 0.38,
+            "plan": 0.29,
+            "tool": 0.55,
             "tts": null,
-            "total": 0.5
+            "total": 0.84
           }
         }
       ]
@@ -777,12 +777,12 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.63,
-        0.55,
-        1.76,
-        0.96,
-        0.34,
-        0.79
+        0.97,
+        3.12,
+        0.79,
+        1.2,
+        0.49,
+        0.66
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -798,10 +798,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.4,
-            "tool": 0.23,
+            "plan": 0.56,
+            "tool": 0.41,
             "tts": null,
-            "total": 0.63
+            "total": 0.97
           }
         },
         {
@@ -816,10 +816,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.31,
-            "tool": 0.24,
+            "plan": 0.6,
+            "tool": 2.52,
             "tts": null,
-            "total": 0.55
+            "total": 3.12
           }
         },
         {
@@ -834,10 +834,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 1.35,
-            "tool": 0.41,
+            "plan": 0.3,
+            "tool": 0.49,
             "tts": null,
-            "total": 1.76
+            "total": 0.79
           }
         },
         {
@@ -854,10 +854,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.27,
-            "tool": 0.69,
+            "plan": 0.31,
+            "tool": 0.89,
             "tts": null,
-            "total": 0.96
+            "total": 1.2
           }
         },
         {
@@ -874,10 +874,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.13,
+            "plan": 0.33,
+            "tool": 0.16,
             "tts": null,
-            "total": 0.34
+            "total": 0.49
           }
         },
         {
@@ -892,10 +892,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.13,
-            "tool": 0.66,
+            "plan": 0.22,
+            "tool": 0.44,
             "tts": null,
-            "total": 0.79
+            "total": 0.66
           }
         }
       ]
@@ -910,11 +910,11 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.39,
-        0.49,
-        0.54,
-        0.3,
-        2.59
+        0.61,
+        0.71,
+        0.89,
+        3.4,
+        1.38
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -930,10 +930,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.35,
-            "tool": 0.04,
+            "plan": 0.55,
+            "tool": 0.06,
             "tts": null,
-            "total": 0.39
+            "total": 0.61
           }
         },
         {
@@ -948,10 +948,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.24,
-            "tool": 0.25,
+            "plan": 0.33,
+            "tool": 0.38,
             "tts": null,
-            "total": 0.49
+            "total": 0.71
           }
         },
         {
@@ -968,10 +968,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.26,
-            "tool": 0.28,
+            "plan": 0.4,
+            "tool": 0.49,
             "tts": null,
-            "total": 0.54
+            "total": 0.89
           }
         },
         {
@@ -988,10 +988,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.19,
-            "tool": 0.11,
+            "plan": 3.17,
+            "tool": 0.23,
             "tts": null,
-            "total": 0.3
+            "total": 3.4
           }
         },
         {
@@ -1006,10 +1006,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 2.22,
-            "tool": 0.37,
+            "plan": 0.16,
+            "tool": 1.22,
             "tts": null,
-            "total": 2.59
+            "total": 1.38
           }
         }
       ]
@@ -1024,10 +1024,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.87,
-        0.67,
-        0.43,
-        0.63
+        1.4,
+        1.27,
+        1.06,
+        1.01
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -1043,10 +1043,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.49,
-            "tool": 0.38,
+            "plan": 0.75,
+            "tool": 0.65,
             "tts": null,
-            "total": 0.87
+            "total": 1.4
           }
         },
         {
@@ -1063,10 +1063,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.36,
-            "tool": 0.31,
+            "plan": 0.69,
+            "tool": 0.58,
             "tts": null,
-            "total": 0.67
+            "total": 1.27
           }
         },
         {
@@ -1083,10 +1083,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0,
-            "tool": 0.43,
+            "plan": 0.2,
+            "tool": 0.86,
             "tts": null,
-            "total": 0.43
+            "total": 1.06
           }
         },
         {
@@ -1101,10 +1101,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.28,
-            "tool": 0.35,
+            "plan": 0.57,
+            "tool": 0.44,
             "tts": null,
-            "total": 0.63
+            "total": 1.01
           }
         }
       ]
@@ -1119,9 +1119,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.63,
-        0.25,
-        0.63
+        0.81,
+        0.26,
+        0.47
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -1139,10 +1139,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.32,
-            "tool": 0.31,
+            "plan": 0.37,
+            "tool": 0.44,
             "tts": null,
-            "total": 0.63
+            "total": 0.81
           }
         },
         {
@@ -1160,9 +1160,9 @@
           "ms": {
             "stt": null,
             "plan": 0.15,
-            "tool": 0.1,
+            "tool": 0.11,
             "tts": null,
-            "total": 0.25
+            "total": 0.26
           }
         },
         {
@@ -1178,9 +1178,9 @@
           "ms": {
             "stt": null,
             "plan": 0.1,
-            "tool": 0.53,
+            "tool": 0.37,
             "tts": null,
-            "total": 0.63
+            "total": 0.47
           }
         }
       ]
@@ -1195,10 +1195,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.58,
-        0.46,
-        0.17,
-        0.36
+        0.66,
+        0.5,
+        0.19,
+        0.39
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -1214,10 +1214,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.39,
-            "tool": 0.19,
+            "plan": 0.43,
+            "tool": 0.23,
             "tts": null,
-            "total": 0.58
+            "total": 0.66
           }
         },
         {
@@ -1232,10 +1232,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.2,
-            "tool": 0.26,
+            "plan": 0.23,
+            "tool": 0.27,
             "tts": null,
-            "total": 0.46
+            "total": 0.5
           }
         },
         {
@@ -1252,10 +1252,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.12,
-            "tool": 0.05,
+            "plan": 0.13,
+            "tool": 0.06,
             "tts": null,
-            "total": 0.17
+            "total": 0.19
           }
         },
         {
@@ -1270,10 +1270,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.08,
-            "tool": 0.28,
+            "plan": 0.09,
+            "tool": 0.3,
             "tts": null,
-            "total": 0.36
+            "total": 0.39
           }
         }
       ]
