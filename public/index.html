@@ -101,10 +101,10 @@ function q(t){$('say').value=t;send()}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(SR)$('mic').hidden=false;
 function listen(){const r=new SR();r.lang='en-US';r.onresult=e=>{$('say').value=e.results[0][0].transcript;send()};r.start()}
 async function costs(){C=C||await api('/api/costs');
-  const v=x=>typeof x==='number'?$$(x):esc(x), t=k=>{const r=C[k];return `<table><tr><th>${r.minutes} AI phone min / month</th><th class=n>Owner</th><th class=n>Open Line</th></tr>`+
-   r.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.owner)}</td><td class=n>${v(l.openLine)}</td></tr>`).join('')+
-   `<tr><td><b>Total, like-for-like lines</b></td><td class=n><b>${$$(r.totals.owner)}</b></td><td class=n><b>${$$(r.totals.openLine)}</b></td></tr>
-   <tr class=muted><td>Payments, outside totals</td><td class=n>${$$(r.payments.ownerGuestFee)} guest fee</td><td class=n>${$$(r.payments.openLineStripe)} Stripe</td></tr></table>
+  const v=x=>typeof x==='number'?$$(x):esc(x), t=k=>{const r=C[k];return `<table><tr><th>${r.minutes} AI phone min / month</th><th class=n>Owner</th><th class=n>Open Line</th><th class=n>Open Line + Gemini Live</th></tr>`+
+   r.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.owner)}</td><td class=n>${v(l.openLine)}</td><td class=n>${v(l.gemini)}</td></tr>`).join('')+
+   `<tr><td><b>Total, like-for-like lines</b></td><td class=n><b>${$$(r.totals.owner)}</b></td><td class=n><b>${$$(r.totals.openLine)}</b></td><td class=n><b>${$$(r.totals.gemini)}</b></td></tr>
+   <tr class=muted><td>Payments, outside totals</td><td class=n>${$$(r.payments.ownerGuestFee)} guest fee</td><td class=n>${$$(r.payments.openLineStripe)} Stripe</td><td class=n>same</td></tr></table>
    <p class=muted>${esc(r.payments.note)}</p>`};
   $('cost').innerHTML=t('at150')+t('at1000')+`<p class=muted>Not offered here, so excluded from both: ${esc(C.excluded.join(', '))}. ${esc(C.note)} Sources:
    <a href="${C.owner.sources.aiPhone}" target=_blank>Owner AI Phone</a>, <a href="${C.owner.sources.platform}" target=_blank>Owner pricing</a>,

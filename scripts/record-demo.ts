@@ -1,6 +1,7 @@
 // Records the captioned demo video: headless Chrome (DevTools protocol) screenshots of the live dashboard,
 // a real spoken LiveKit call's audio, and ffmpeg. No narration. Needs the core server, livekit-server, the worker
-// (OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=...), and voice-local/server.py running.
+// (OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=...), and voice-local/server.py running. The Gemini Live segment needs a
+// second worker: AGENT_NAME=open-line-gemini OPEN_LINE_VOICE=gemini-live GEMINI_API_KEY=... (skip it with GEMINI_SEGMENT=off).
 //   OUT_DIR=/workspace/open-line-demo node scripts/record-demo.ts
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -55,10 +56,10 @@ const card = (title: string, body: string) => "data:text/html;charset=utf-8," + 
 
 // Spoken calls: a real LiveKit call (synthesized caller) with captions timed against it; the call's audio is placed on the timeline.
 const clips: { file: string; startMs: number }[] = [];
-async function spokenCall(opts: { name: string; lines: string[]; callerVoice: string; captions: [number, string, string][]; after?: string }) {
+async function spokenCall(opts: { name: string; lines: string[]; callerVoice: string; captions: [number, string, string][]; after?: string; env?: Record<string, string> }) {
   const wav = join(OUT, `call-${opts.name}.wav`), t0 = Date.now();
   const caller = spawn("node", ["scripts/livekit-voice-call.ts", ...opts.lines], { cwd: "/workspace/owner-clone",
-    env: { ...process.env, LOCAL_SPEECH_URL: "http://localhost:8000/v1", CALL_WAV: wav, CALLER_VOICE: opts.callerVoice } });
+    env: { ...process.env, LOCAL_SPEECH_URL: "http://localhost:8000/v1", CALL_WAV: wav, CALLER_VOICE: opts.callerVoice, ...opts.env } });
   let out = ""; caller.stdout.on("data", (d) => (out += d)); caller.stderr.on("data", () => {});
   let finished = false; const done = new Promise((r) => caller.on("exit", () => { finished = true; r(0); }));
   for (const [at, id, text] of opts.captions) {
@@ -105,22 +106,30 @@ await into("lat", "center");
   const row = (k: string) => m.voiceStages.find((s: any) => s.stage.toLowerCase().includes(k));
   const ms = (s: any) => s?.p50 == null ? "—" : `${Math.round(s.p50)} / ${Math.round(s.p95)} ms`;
   const p50 = [...en.v2v].sort((a,b)=>a-b)[Math.floor(en.v2v.length/2)];
-  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Was 2.9 s p50 on the previous demo. Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · Piper TTFB ${ms(row("tts"))}.`);
+  await cap(`Voice-to-voice this call: <b>${en.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${ (p50/1000).toFixed(1) } s). Clock starts once the caller's audio has fully played out (earlier demos started it ~1 s early). Stage p50/p95: VAD ${ms(row("utterance"))} · Whisper ${ms(row("stt"))} · Piper TTFB ${ms(row("tts"))}.`);
 }
 await sleep(4000);
 
-// 4. Spanish call: same path
-await js("callId=null"); await into("tr");
-await cap("<b>Spanish.</b> Caller speaks Spanish (Piper es_ES). Whisper hears it as Spanish; the agent answers in Spanish (Piper es_MX). Same LiveKit path, same read-back and commit rules.");
-const es = await spokenCall({ name: "es", callerVoice: "es_ES-davefx-medium", lines: ["Hola, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
-  captions: [[0, "tr", "Pedido en español: el agente responde en español y repite el pedido antes de cobrarlo."], [16, "lat", "Same live metrics. Menu item names stay in English."], [26, "tickets", "Order #… lands in the kitchen as usual."]] });
-if (!/Pedido número \d+, \$31\.50/.test(es.heard) || !/Su pedido es/.test(es.heard) || /That's \d+ inch/.test(es.heard)) { console.log("UNCLEAN TAKE: Spanish order not placed correctly"); chrome.kill(); process.exit(3); }
-await into("lat", "center");
-{
-  const p50 = [...es.v2v].sort((a,b)=>a-b)[Math.floor(es.v2v.length/2)];
-  await cap(`Spanish voice-to-voice: <b>${es.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${(p50/1000).toFixed(1)} s). Same VAD / whisper tiny / streamed Piper path.`);
+// 4. Gemini Live call, in Spanish: Gemini hears the caller and speaks itself; every tool call goes to the same tool layer.
+let gem = { v2v: [] as number[], heard: "" };
+if (process.env.GEMINI_SEGMENT !== "off") {
+  await js("callId=null"); await into("tr");
+  await cap("<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): audio in, audio out, gemini-3.1-flash-live-preview. Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> as received in the LiveKit room; the caller is clean Piper.");
+  await sleep(2500);
+  const before = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
+  gem = await spokenCall({ name: "gemini", callerVoice: "es_ES-davefx-medium", env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500" },
+    lines: ["Hola, quisiera una margherita grande con pepperoni y un tiramisú, por favor.", "Eso es todo.", "Sí, correcto."],
+    captions: [[0, "tr", "Caller orders in Spanish. Gemini calls <code>add_item</code> twice; the server checks every item against the menu and the caller's own words."], [17, "tr", "<code>confirm_order</code> returns the read-back; Gemini reads it out and waits for a yes. It cannot submit before that."], [27, "tickets", "Yes → <code>submit_order</code> → ticket in the kitchen, pay link texted."]] });
+  const after = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.orders);
+  const fresh = after.filter((o: any) => !before.has(o.id));
+  const placed = fresh.length === 1 && fresh[0].subtotal === 3150; // cents
+  const gemAgent = [...gem.heard.matchAll(/^\s+agent: (.*)/gm)].map((m) => m[1].trim());
+  if (!placed || gem.v2v.length !== 3 || gem.v2v.some((x) => x > 3000 || x < 300) || gemAgent.length !== 3 || gemAgent.some((x) => !/[.?!]$/.test(x))) { console.log(`UNCLEAN TAKE: gemini segment (placed=${placed}, v2v=${gem.v2v.join(",")}, agent=${gemAgent.join(" | ")})`); chrome.kill(); process.exit(3); }
+  const p50 = [...gem.v2v].sort((a, b) => a - b)[1];
+  await into("tickets");
+  await cap(`Gemini Live voice-to-voice this call: <b>${gem.v2v.map((x) => (x / 1000).toFixed(1) + " s").join(" · ")}</b> (p50 ${(p50 / 1000).toFixed(1)} s), with a real model holding the conversation. ~$0.023/min at list price; free tier data may be used by Google.`);
+  await sleep(4500);
 }
-await sleep(3000);
 
 // Start Ollama only for the fallback segment so it does not hog the CPU during the rules-planner calls.
 async function ensureOllama() {
@@ -215,5 +224,5 @@ try {
   ln = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${p2.input_i}:measured_TP=${p2.input_tp}:measured_LRA=${p2.input_lra}:measured_thresh=${p2.input_thresh}:offset=${p2.target_offset}:linear=true`;
 } catch {}
 execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-c:v", "copy", "-af", ln, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "1", "-movflags", "+faststart", join(OUT, "demo.mp4")]);
-console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, v2v: { en: en.v2v, es: es.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
+console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, v2v: { en: en.v2v, gemini: gem.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
 process.exit(0);

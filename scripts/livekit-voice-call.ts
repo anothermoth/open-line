@@ -11,6 +11,11 @@ const key = process.env.LIVEKIT_API_KEY ?? "devkey", secret = process.env.LIVEKI
 const speech = process.env.LOCAL_SPEECH_URL ?? "http://localhost:8000/v1";
 const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-high";
 const agentVoice = process.env.AGENT_VOICE ?? "auto";
+// RAW_AGENT=1: keep the agent's own audio as received from the room (e.g. Gemini Live's voice); only the caller is re-rendered.
+const RAW_AGENT = process.env.RAW_AGENT === "1";
+const agentTrack = new Float32Array(48000 * 600);
+let agentEnd = 0;
+function mixAgent(pcm: Int16Array, start: number) { for (let i = 0; i < pcm.length && start + i < agentTrack.length; i++) agentTrack[start + i] += pcm[i] / 32768; agentEnd = Math.max(agentEnd, start + pcm.length); }
 const HIGH: Record<string, string> = {
   "en_US-ryan-medium": "en_US-ryan-high",
   "en_US-lessac-medium": "en_US-lessac-high",
@@ -47,7 +52,7 @@ function mix(pcm: Int16Array, rate: number, start: number) {
 }
 
 const roomName = `voice-${Date.now()}`;
-await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, "owner-clone");
+await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, process.env.AGENT_NAME ?? "owner-clone");
 const tok = new AccessToken(key, secret, { identity: me });
 tok.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
 const room = new Room();
@@ -63,6 +68,7 @@ room.on(RoomEvent.TrackSubscribed, async (track) => {
     const start = at();
     let loud = false;
     for (let i = 0; i < frame.data.length; i++) if (Math.abs(frame.data[i]) > 600) { loud = true; break; }
+    if (RAW_AGENT) mixAgent(frame.data, start);
     if (loud) { lastAgentAudio = performance.now(); if (markEnd && firstAgentAfter === Infinity) firstAgentAfter = performance.now(); }
   }
 });
@@ -89,18 +95,25 @@ async function speak(raw: Int16Array) {
 const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), SR, 1, chunk)); };
 const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
 
+// Synthesize every line up front so the caller track keeps streaming (as a phone does) instead of going quiet mid-call.
+const pcms = await Promise.all(lines.map((l) => synth(l)));
 await silence(1500); // the worker doesn't speak first: the caller starts after a beat
 const results: { line: string; v2vMs: number | null; callerStartMs: number; agentStartMs: number | null }[] = [];
-for (const line of lines) {
-  const pcm = await synth(line);
+for (const [li, line] of lines.entries()) {
+  const pcm = pcms[li];
   firstAgentAfter = Infinity; markEnd = 0;
   const callerStartMs = Math.round(performance.now() - t0);
   await speak(pcm);
+  // captureFrame resolves when a frame is queued (the source buffers up to 1 s), not when it is sent. The old
+  // measurement started the clock there; it is kept as v2vQueuedMs for comparison. The clock now starts after playout.
+  const queuedEnd = performance.now();
+  await source.waitForPlayout();
   markEnd = performance.now();
-  await quietFor(1500, Number(process.env.REPLY_TIMEOUT_MS ?? 90000));
+  await quietFor(Number(process.env.QUIET_MS ?? 1500), Number(process.env.REPLY_TIMEOUT_MS ?? 90000)); // the caller waits this long after the agent goes quiet
   const v2v = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - markEnd);
-  results.push({ line, v2vMs: v2v, callerStartMs, agentStartMs: firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - t0) });
-  console.log(`caller: ${line}   [voice-to-voice ${v2v ?? "no reply"} ms]`);
+  const v2vQueued = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - queuedEnd);
+  results.push({ line, v2vMs: v2v, v2vQueuedMs: v2vQueued, callerStartMs, agentStartMs: firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - t0) } as any);
+  console.log(`caller: ${line}   [voice-to-voice ${v2v ?? "no reply"} ms; old queued-clock method ${v2vQueued ?? "-"} ms]`);
 }
 await silence(500);
 for (const s of said) console.log("  " + s);
@@ -114,6 +127,7 @@ for (let i = 0; i < results.length; i++) {
   const cPcm = await synth(results[i].line, cv);
   mix(cPcm, PIPER_SR, Math.floor((results[i].callerStartMs / 1000) * SR));
   cues.push({ who: "guest", text: results[i].line, startMs: results[i].callerStartMs, voice: cv });
+  if (RAW_AGENT) continue;
   const startMs = results[i].agentStartMs;
   const text = agents[i];
   if (startMs == null || !text) { console.log(`clean-mix: missing agent turn ${i}`); continue; }
@@ -123,6 +137,7 @@ for (let i = 0; i < results.length; i++) {
   cues.push({ who: "agent", text, startMs, voice: av });
   console.log(`clean-mix agent @ ${startMs} ms [${av}]: ${text.slice(0, 80)}`);
 }
+if (RAW_AGENT) { for (let i = 0; i < agentEnd; i++) timeline[i] += agentTrack[i]; end = Math.max(end, agentEnd); }
 if (process.env.CALL_WAV) {
   const cuePath = process.env.CALL_WAV.replace(/\.wav$/, ".cues.json");
   writeFileSync(cuePath, JSON.stringify({ results, cues, agents }, null, 2));

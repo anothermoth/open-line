@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai-compatible": "^3.0.99",
+    "@google/genai": "^3.7.0",
     "@livekit/agents": "^1.11.1",
     "@livekit/agents-plugin-openai": "^1.11.1",
     "@livekit/agents-plugin-silero": "^1.11.1",

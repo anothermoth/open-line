@@ -8,6 +8,7 @@
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
 import * as openai from "@livekit/agents-plugin-openai";
 import * as silero from "@livekit/agents-plugin-silero";
+import { runGeminiLive } from "./gemini-live.ts";
 import { fileURLToPath } from "node:url";
 import { buildLiveKitAgent, CoreBrainAgent } from "./livekit-agent.ts";
 import { PiperTTS } from "./piper-tts.ts";
@@ -18,18 +19,44 @@ const API = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
 const post = (path: string, body: unknown) =>
   fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
+const GEMINI_RULES = `
+Phone rules: keep every reply to one or two short sentences. Reply in the caller's language (English or Spanish).
+Use add_item as soon as the caller names an item; ask for a required size before adding. Before placing the order,
+call confirm_order and read back exactly what it returns, then wait for the caller to say yes, then call submit_order.
+Never say the order is placed unless submit_order returned submitted.`;
+
 export default defineAgent({
-  prewarm: async (proc: any) => { if (process.env.LOCAL_SPEECH_URL) proc.userData.vad = await silero.VAD.load({ minSilenceDuration: 350, prefixPaddingDuration: 300 }); },
+  prewarm: async (proc: any) => {
+    const env = process.env;
+    if (env.LOCAL_SPEECH_URL) proc.userData.vad = await silero.VAD.load({ minSilenceDuration: 350, prefixPaddingDuration: 300 });
+  },
   entry: async (ctx: JobContext) => {
     await ctx.connect();
     const { callId, reply } = await post("/api/calls", { from: `livekit:${ctx.room.name}` });
     const { menu } = await fetch(API + "/api/state").then((r) => r.json());
     // OPEN_LINE_BRAIN=core: the core decides every turn (what the evals measure); otherwise the LiveKit LLM calls the tools itself.
-    const coreBrain = process.env.OPEN_LINE_BRAIN === "core";
+    const env = process.env;
+    // OPEN_LINE_VOICE=gemini-live: Gemini Live (audio in, audio out) runs the call; every function call goes to the
+    // same tool layer over HTTP. Without GEMINI_API_KEY, or if Gemini can't connect, the call uses the local path below.
+    if (env.OPEN_LINE_VOICE === "gemini-live") {
+      if (!env.GEMINI_API_KEY) console.warn("[worker] OPEN_LINE_VOICE=gemini-live but GEMINI_API_KEY is empty: using the local path");
+      else try {
+        await runGeminiLive({
+          room: ctx.room, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_LIVE_MODEL, voice: env.GEMINI_VOICE,
+          silenceMs: env.GEMINI_SILENCE_MS ? Number(env.GEMINI_SILENCE_MS) : undefined,
+          instructions: systemPrompt(menu) + GEMINI_RULES, tools: toolSpecs(menu),
+          callTool: (name, args) => post(`/api/calls/${callId}/tools/${name}`, args),
+          postTranscript: (who, text) => post(`/api/calls/${callId}/transcript`, { who, text }).catch(() => {}),
+          log: (m) => console.log(`[worker] ${m}`),
+        });
+        console.log(`[worker] gemini-live call ${callId} live in room ${ctx.room.name}`);
+        return;
+      } catch (e) { console.warn(`[worker] gemini-live failed to start (${e}); using the local path`); }
+    }
+    const coreBrain = env.OPEN_LINE_BRAIN === "core";
     const agent = coreBrain
       ? new CoreBrainAgent(async (text) => (await post(`/api/calls/${callId}/say`, { text })).reply)
       : buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args), toolSpecs(menu));
-    const env = process.env;
     const local = env.LOCAL_SPEECH_URL;
     const names = menu.items.map((i: any) => i.name).join(", ");
     // voice "auto": the speech server picks the Spanish voice when the reply text is Spanish.
@@ -76,5 +103,5 @@ export default defineAgent({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: "owner-clone" }));
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: process.env.AGENT_NAME ?? "owner-clone" }));
 }
