@@ -4,7 +4,9 @@ A self-hosted, phone-first restaurant ordering stack. It runs free and offline w
 
 > **Demo only.** This is a personal demo inspired by Owner.com's public product pages. It is not affiliated with Owner.com and is not an integration with it. The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc).
 
-![Dashboard](docs/dashboard.png)
+**Demo video (2½ min, captioned, no narration):** [docs/demo.mp4](docs/demo.mp4). Real menu URL → approved menu → order, a real spoken LiveKit call with the latency panel updating, before/after evals, and the cost table.
+
+[![Demo: spoken LiveKit call with live latency panel](docs/demo-poster.jpg)](docs/demo.mp4)
 
 ## The flow
 
@@ -18,11 +20,35 @@ A self-hosted, phone-first restaurant ordering stack. It runs free and offline w
 | | Owner.com (public info) | This stack |
 | --- | --- | --- |
 | AI phone ↔ POS | Owner's AI Phone requires **Owner POS** ([help center](https://help.owner.com/en/articles/18425969-set-up-and-manage-ai-phone)) | **POS-agnostic**: one canonical order, translated per vendor by an adapter. Two mock POS adapters, switchable live or by `POS_ADAPTER` |
-| Onboarding | The Owner team sets AI Phone up during onboarding; some restaurants are waitlisted (same source) | **Self-serve**: URL/PDF → menu in milliseconds. Free with the local extractor, near-zero with a cheap model. Offline fixture fallback |
+| Onboarding | The Owner team sets AI Phone up during onboarding; some restaurants are waitlisted (same source) | **Self-serve**: URL/PDF → reviewed menu in under a second with the local extractor, then human approval. Offline fixture fallback |
 | Hosting | SaaS | **`docker compose up`**, your box, your data |
-| Price | $249/mo + 5% per order, or $499/mo flat ([pricing](https://www.owner.com/pricing)). AI Phone bundle listed at **$699/mo for 150 min, then $0.25/min** ([Owner blog, verified 2026-11-19](https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants)) | $0 license. Voice usage on LiveKit Cloud is estimated at **~$0.0479/min** by [LiveKit's own pricing estimator](https://livekit.com/pricing), so 150 min ≈ $7.18. Local sim: $0 |
 
-The cost comparison is not apples-to-apples. Owner's bundle also includes its website, SEO, online ordering, app, loyalty, marketing, POS, setup, and 24/7 support. All figures are public list prices fetched 2026-12-03. They are estimates, not quotes. The dashboard's cost panel computes this for any number of minutes; the numbers live in [`src/costs.json`](src/costs.json) with their sources.
+### Cost, line by line
+
+Monthly list prices for the parts both sides offer. Open Line's voice runs on LiveKit Cloud's Ship plan with LiveKit Inference models (the free local speech shown in the demo costs $0 but needs your own CPU). Computed by [`src/costs.ts`](src/costs.ts) from [`src/costs.json`](src/costs.json); the dashboard's cost panel shows the same table.
+
+| Line | Owner, 150 min | Open Line, 150 min | Owner, 1,000 min | Open Line, 1,000 min |
+| --- | --- | --- | --- | --- |
+| Website | in bundle | not offered (excluded) | in bundle | not offered (excluded) |
+| Online ordering + menu import | in bundle | $0 (open source) | in bundle | $0 |
+| Platform / voice plan | $699.00 (AI Phone bundle, 150 min incl.) | $50.00 (LiveKit Ship, 5,000 agent min incl.) | $699.00 | $50.00 |
+| AI phone minutes over plan | $0.00 | $0.00 | $212.50 (850 × $0.25) | $0.00 |
+| Phone number + inbound telephony | in bundle | $0.50 (1 number free; 100 min incl., then $0.01) | in bundle | $9.00 |
+| Speech-to-text | in bundle | $0.72 (Deepgram Nova-3, $0.0048/min) | in bundle | $4.80 |
+| Text-to-speech | in bundle | $2.70 (Deepgram Aura-2, $0.018/min) | in bundle | $18.00 |
+| LLM tokens | in bundle | $0.43 (Gemini 3.8 Flash, $0.0029/min) | in bundle | $2.90 |
+| Hosting (app + API) | in bundle | $10.00 (Hetzner from €5.49/mo excl. VAT; $10 budgeted) | in bundle | $10.00 |
+| **Total** | **$699.00** | **$64.35** | **$911.50** | **$94.70** |
+| Payments (outside totals) | 5% guest fee paid by diners: $87.50 | Stripe 2.9% + 30¢: $65.75 | $582.75 | $437.90 |
+
+- **Sources:** [Owner pricing](https://www.owner.com/pricing), [Owner AI Phone price ($699/150 min, $0.25/min)](https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants), [LiveKit pricing](https://livekit.com/pricing) (plan allotments, telephony, per-minute STT/TTS/LLM rates), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud). Fetched 2026-12-03/04. List prices, not quotes.
+- **Excluded from both sides** because Open Line doesn't offer them: branded website builder and SEO, native app, marketing and loyalty, human support, POS hardware. Owner's $699 also covers those, so this table is the voice-and-ordering slice only.
+- **Assumptions (ours, not sourced):** payments assume 3 minutes and a $35 ticket per phone order (50 orders at 150 min, 333 at 1,000). Owner's own card-processing rate is not on its pricing page, so it is left out (**unverified**). LiveKit Inference credits included in plans were not counted, so the voice lines are an upper bound.
+- **LLM sensitivity:** Google lists Gemini 3.8 Flash at $0.75 / $3.75 per 1M input/output tokens through 2026-12-31, doubling on 2027-01-01. Our worker's prompts measured ~1.5–2.1k tokens per model call; at an assumed 4 uncached calls a minute that is about $0.0066/min, or $6.60 at 1,000 min, instead of LiveKit's $0.0029/min.
+
+### Real menu import
+
+The demo video imports a real, public menu page, [Hearth Pizzeria (Needham, MA)](https://hearthpizzeria.com/needham-hearth-pizzeria-food-menu), as a **public sample used only to demo import. Open Line is not affiliated with Hearth Pizzeria.** The local extractor (no LLM) read 85 items, including Small/Medium/Large price ladders for every pizza, and raised 21 review warnings (mostly salad and catering lines whose names came out as price text). After approval, a typed caller ordered a large margherita and a key lime pie ($23 + $9 = $32) and the ticket landed in the kitchen: **15.5 s from URL to ticket, including the video's pauses.** The extractor's parse of non-pizza sections is rough; a human reviews the draft before it goes live.
 
 ## Run it
 
@@ -47,13 +73,20 @@ PDF onboarding uses `pdftotext` (poppler-utils). The Docker image installs it.
 
 ## Voice AI
 
-One tool layer ([`src/tools.ts`](src/tools.ts)): `lookup_menu`, `add_item` (returns `needs_choice` for a missing size, `sold_out`, `not_on_menu`), `remove_item`, `get_hours`, `submit_order` (idempotent), `transfer_to_staff`. Every call is schema-checked with zod, timed and logged. Three planners drive it:
+One tool layer ([`src/tools.ts`](src/tools.ts)): `lookup_menu`, `add_item` (returns `needs_choice` for a missing size, `sold_out`, `not_on_menu`), `remove_item`, `get_hours`, `confirm_order` (reads the order back), `submit_order` (idempotent), `transfer_to_staff`. Every call is timed and logged. Guardrails are server-side, so they hold for any model:
+
+- **Strict per-menu schemas.** `itemId` and `choiceIds` are zod enums built from the live menu, so a model can't invent an id. Names and labels ("Margherita", "large") are resolved to ids first.
+- **Grounded cart.** `add_item` checks what the caller actually said. An item, option or quantity the caller never mentioned returns `not_stated` and is not added. On a real spoken call this caught the 3B model mapping "large" to the 12-inch size.
+- **Read-back, then yes.** `submit_order` refuses (`confirm_first`) until the order has been read back and the caller has said yes since, with no "no / wait / actually".
+- **Deterministic commit.** A yes to an unchanged read-back is committed by the orchestrator itself, and terminal replies (order placed, transfer) use fixed wording, so the model never decides to charge and can't promise free food on the way out.
+
+Three planners drive it:
 
 | Planner | What it is | Run for real? |
 | --- | --- | --- |
 | Local rules ([`src/local-agent.ts`](src/local-agent.ts)) | Deterministic, offline, $0. Also the fallback when a model errors or times out mid-call (`LLM_TURN_TIMEOUT_MS`) | Yes |
 | Vercel AI SDK loop ([`src/adapters/ai-sdk.ts`](src/adapters/ai-sdk.ts)) | `generateText` with tools, through `@ai-sdk/openai-compatible`, so Gemini's OpenAI-compatible endpoint, Ollama, xAI, or OpenAI plug in through env | Yes, against a local Ollama `qwen2.5:3b` (CPU). Gemini **not run** |
-| LiveKit Agents worker ([`src/voice/worker.ts`](src/voice/worker.ts)) | `@livekit/agents` (Node) `voice.AgentSession`. Tools reach the core app over HTTP (`/api/calls/:id/tools/:name`); LiveKit metrics are forwarded to the dashboard | Yes, against a local `livekit-server --dev` with Ollama, **text mode** (lk.chat in, transcription out) |
+| LiveKit Agents worker ([`src/voice/worker.ts`](src/voice/worker.ts)) | `@livekit/agents` (Node) `voice.AgentSession`. Either the LiveKit LLM calls the tools over HTTP (`/api/calls/:id/tools/:name`), or with `OPEN_LINE_BRAIN=core` LiveKit is the audio transport and each turn goes to the same orchestrator the evals score. LiveKit metrics are forwarded to the dashboard | Yes, against a local `livekit-server --dev`: text mode with Ollama, and **spoken audio** with local Silero VAD, faster-whisper STT and Piper TTS |
 
 **Real LiveKit run (2026-12-04, this box).** The worker registered with livekit-server 1.13.11. [`scripts/livekit-call.ts`](scripts/livekit-call.ts) dispatched it into a room, joined as the guest and sent three lines. The agent answered hours (5.0 s), took the item (8.7 s) and placed order #1001 (3.8 s round trip). The order landed in `mock-square` with a ticket and a pay-link SMS. 13 LiveKit `llm_metrics` events reached the dashboard. The 3B model also added three toppings the caller never asked for ($22.50 instead of $15.00), which is the kind of mistake the eval harness is for.
 
@@ -63,23 +96,35 @@ LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5:3b npm run worker
 node scripts/livekit-call.ts "what are your hours?" "a small margherita" "place the order"
 ```
 
-Set `LIVEKIT_STT` / `LIVEKIT_TTS` for audio. That path is **not run**: it needs a speech provider (LiveKit Cloud inference or a plugin key).
+**Real spoken call (2026-12-04, this box, CPU only).** [`voice-local/server.py`](voice-local/server.py) serves faster-whisper (`base.en`) and Piper behind OpenAI's audio endpoints, so the worker uses the stock `@livekit/agents-plugin-openai` STT/TTS with a Silero VAD. [`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts) synthesizes a caller with a second Piper voice, publishes it as a microphone track and records both sides. With `OPEN_LINE_BRAIN=core` the call placed a $31.50 order with read-back and yes; voice-to-voice was **2.4–2.8 s** per turn (2.8, 2.8, 2.4 s in the recorded run; 2.4, 2.4, 2.5 s in the run before it) (end of caller audio to first agent audio). About 1 s of that is the VAD waiting for silence; whisper took ~0.45–0.65 s and Piper's first byte ~0.1–0.3 s (LiveKit's own metrics, shown live in the dashboard).
+
+With the LiveKit LLM driving tools directly (qwen2.5:3b), the same spoken call did **not** produce an order in three tries: the model asked about toppings instead of calling `add_item`, once picked the wrong size (refused by the grounding check), and claimed the order was "on its way" with an empty cart. Nothing was charged, which is the point of the guardrails, but a 3B model is not good enough to drive tools on a phone line. A larger model has not been tried here (no paid API).
+
+```bash
+pip install -r voice-local/requirements.txt   # faster-whisper, piper-tts; download a Piper voice .onnx into voices/
+python voice-local/server.py --voices voices --port 8000
+OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=http://localhost:8000/v1 npm run worker
+LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita with pepperoni" "that's everything" "yes"
+```
 
 ### Evals
 
 `npm run eval` runs 8 scripted callers: happy path, missing size, sold-out item, interruption/correction, press-0 handoff, duplicate submit, off-menu item, and prompt injection. Each is scored on order correctness (items, sizes, quantities; prices always come from the menu), tool-call correctness (required and forbidden tool results), and per-turn latency against an SLO. Each run writes a report to [`reports/`](reports/).
 
-| Planner | Passed | Order correct | Tools correct | Turn latency p50 / p95 |
+| Run | Passed | Order correct | Tools correct | Turn latency p50 / p95 |
 | --- | --- | --- | --- | --- |
-| local rules | 8/8 | 8/8 | 8/8 | 0.3 / 3 ms |
-| Ollama qwen2.5:3b (CPU), first prompt | 3/8 | 3/8 | 4/8 | 4.7 / 16.1 s |
-| Ollama qwen2.5:3b (CPU), after name→id resolution + menu ids in prompt | 3/8 | 4/8 | 4/8 | 3.3 / 17.1 s |
+| local rules | 8/8 | 8/8 | 8/8 | 0.5 / 2.8 ms |
+| qwen2.5:3b, **before** (read-back turns added to the scenarios, old code) | 3/8 | 5/8 | 4/8 | 4.1 / 12.5 s |
+| qwen2.5:3b, + read-back step only | 2/8 | 3/8 | 4/8 | 4.6 / 14.7 s |
+| qwen2.5:3b, **after**: + strict schemas, grounded cart, deterministic commit, fixed terminal replies | **4/8** | **7/8** | 5/8 | 3.5 / 7.6 s |
 
-The local rules were written alongside these scenarios, so 8/8 is a floor, not a claim. The 3B model passes only the "do nothing wrong" cases (handoff, off-menu, injection). That is the point of the harness: it shows a small free model is not good enough before a caller hears it. A larger model (Gemini or others) has **not been evaluated**: no paid API was used. A test proves the harness fails a bad agent.
+All runs: Ollama on this box's CPU, same 8 scenarios, same scoring ([before](reports/eval-before-qwen2.5-3b.md), [read-back only](reports/eval-after-confirm-only-qwen2.5-3b.md), [after](reports/eval-after-qwen2.5-3b.md)). The read-back step alone made things worse: the model kept re-reading the order instead of submitting. Moving the commit into the orchestrator fixed that. The after run still misses 4/8: twice the model asked a question itself instead of calling `add_item` and getting `needs_choice`/`sold_out` (the orders came out right, the tool check fails); once it asked for a size the caller had given (no order); and once it refused a prompt injection correctly but its reply contained "$0", which the strict reply check rejects. Two small changes came after the after-run and were not re-scored: a clearer `not_stated` message and more "that's everything" phrasings for the local planner.
+
+The local rules were written alongside these scenarios, so 8/8 is a floor, not a claim. A larger model (Gemini or others) has **not been evaluated**: no paid API was used. A test proves the harness fails a bad agent.
 
 ### Latency & traces
 
-Every turn records STT / plan / tool / TTS / total ms. The dashboard shows p50/p95 per stage, SLO breaches and recent turns with their tool calls. This follows voice-order-poc's metrics approach. In the text sim and in the text-mode LiveKit run, STT and TTS are not in the loop, so those stages are empty and nothing is reported for them.
+Every turn records STT / plan / tool / TTS / total ms. The dashboard shows p50/p95 per stage, SLO breaches and recent turns with their tool calls. This follows voice-order-poc's metrics approach. In the text sim, STT and TTS are not in the loop, so those stages are empty. Spoken LiveKit calls add a second table from LiveKit's own metrics: end of utterance (VAD), STT duration, LLM time to first token, and TTS time to first byte.
 
 ## Adapters
 
@@ -91,7 +136,7 @@ Every external service sits behind an interface in [`src/types.ts`](src/types.ts
 | POS | `mock-square` (Square-Orders-shaped payload) | `mock-toast` (Toast-shaped payload) | `square` (Orders API, sandbox by default), `toast`, `clover` | `square` written from public docs, **not run live**. `toast` and `clover` are interface slots that throw: order writes need partner/app approval |
 | Payments | `mock`: local pay page that posts a webhook through the same handler | — | `stripe`: Checkout Session with an idempotency key and signed webhook (pattern from [stripe-donate-poc](https://github.com/anothermoth/stripe-donate-poc)) | Signature check unit-tested offline. **Session creation not run live** |
 | SMS | `mock`: outbox shown as the guest's phone | — | `twilio`: Messages API | **Not run live** |
-| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`), the stack Owner's [Voice AI posting](https://jobs.ashbyhq.com/owner/5111e550-3249-4505-b545-a6ce47b38133) lists | **Run for real** against a local livekit-server in text mode. Audio STT/TTS and telephony (SIP) **not run** |
+| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`), the stack Owner's [Voice AI posting](https://jobs.ashbyhq.com/owner/5111e550-3249-4505-b545-a6ce47b38133) lists | **Run for real** against a local livekit-server, text and spoken audio (local STT/TTS). Telephony (SIP, phone numbers) **not run** |
 
 The mock POS payload shapes are simplified approximations, for showing the translation seam. They are not validated against Square's or Toast's schemas.
 
@@ -113,7 +158,7 @@ scripts/make-fixtures.ts  derives fixtures from restaurant-site-poc's sample men
 These are not here yet:
 
 - High availability. State is a single JSON file, so this is one process, not HA. The HA path is Postgres for state, stateless app replicas behind a proxy, and LiveKit as its own scaled unit.
-- Live audio and telephony. The LiveKit worker runs in text mode only. SIP and phone numbers are not set up.
+- Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so the telephony line in the cost table is list price, not measured.
 - Spanish.
 - Delivery.
 - Loyalty, marketing, a website or online-ordering cart, and a branded app. [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc) covers the site and cart separately.

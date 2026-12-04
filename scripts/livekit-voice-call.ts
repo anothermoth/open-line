@@ -13,6 +13,7 @@ const voiceName = process.env.CALLER_VOICE ?? "en_US-ryan-medium";
 const lines = process.argv.slice(2);
 const SR = 48000, PIPER_SR = 22050, me = "guest-15550100123";
 const timeline = new Float32Array(SR * 600);
+console.log("T0", Date.now());
 const t0 = performance.now(), at = () => Math.floor(((performance.now() - t0) / 1000) * SR);
 let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0;
 
@@ -49,20 +50,26 @@ room.on(RoomEvent.TrackSubscribed, async (track) => {
   }
 });
 await room.connect(url, await tok.toJwt(), { autoSubscribe: true, dynacast: false });
-const source = new AudioSource(PIPER_SR, 1);
+const source = new AudioSource(SR, 1); // 22050 Hz doesn't split into 10 ms frames; publish at 48 kHz
 await room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("mic", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
 for (let i = 0; i < 60 && !room.remoteParticipants.size; i++) await new Promise((r) => setTimeout(r, 500));
 console.log(`room ${roomName}: agent joined = ${room.remoteParticipants.size > 0}`);
 
-const chunk = PIPER_SR / 100; // 10 ms frames
-async function speak(pcm: Int16Array) {
-  mix(pcm, PIPER_SR, at());
+const chunk = SR / 100; // 10 ms frames
+const resample = (pcm: Int16Array, rate: number) => {
+  const n = Math.floor((pcm.length * SR) / rate), out = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const x = (i * rate) / SR, j = Math.floor(x), f = x - j; out[i] = Math.round(pcm[j] * (1 - f) + (pcm[j + 1] ?? pcm[j]) * f); }
+  return out;
+};
+async function speak(raw: Int16Array) {
+  const pcm = resample(raw, PIPER_SR);
+  mix(pcm, SR, at());
   for (let i = 0; i < pcm.length; i += chunk) {
     const part = new Int16Array(chunk); part.set(pcm.subarray(i, i + chunk));
-    await source.captureFrame(new AudioFrame(part, PIPER_SR, 1, chunk));
+    await source.captureFrame(new AudioFrame(part, SR, 1, chunk));
   }
 }
-const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), PIPER_SR, 1, chunk)); };
+const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), SR, 1, chunk)); };
 const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
 
 await silence(1000);

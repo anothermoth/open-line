@@ -8,7 +8,7 @@ const SYNONYMS: Record<string, string[]> = { "16 inch": ["large", "big", "sixtee
 
 export const isHandoff = (t: string) => /^\s*0\s*$/.test(t) || /\b(human|real person|someone|manager|staff|employee|person|complaint|complain)\b/i.test(t);
 export const isRetry = (t: string) => /\b(again|resubmit|same order)\b/i.test(t);
-export const isConfirm = (t: string) => /\b(yes|yeah|yep|confirm|place (the |my |it|that)?\s*order|that's all|thats all|that's it|that is all|checkout|sounds good)\b/i.test(t);
+export const isConfirm = (t: string) => /\b(yes|yeah|yep|confirm|place (the |my |it|that)?\s*order|that's all|thats all|that's it|that is all|that's everything|thats everything|that'll be all|nothing else|i'm done|right|correct|checkout|sounds good)\b/i.test(t);
 export const isHours = (t: string) => /\b(hours|open|close|closing|what time)\b/i.test(t);
 export const isMenu = (t: string) => /\b(menu|what do you (have|serve)|options)\b/i.test(t);
 

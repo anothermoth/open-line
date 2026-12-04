@@ -88,7 +88,8 @@ function render(){
 }
 async function metrics(){const m=await api('/api/metrics');
   const f=v=>v==null?'—':v;
-  $('lat').innerHTML=`<table><tr><th>stage</th><th class=n>n</th><th class=n>p50 ms</th><th class=n>p95 ms</th></tr>${m.stages.map(s=>`<tr><td>${s.stage}</td><td class=n>${s.n}</td><td class=n>${f(s.p50)}</td><td class=n>${f(s.p95)}</td></tr>`).join('')}</table><p class=muted>SLO ${m.sloMs} ms/turn · breaches ${m.breaches} · LiveKit metric events ${m.liveKit.length}</p>`;
+  $('lat').innerHTML=`<table><tr><th>stage</th><th class=n>n</th><th class=n>p50 ms</th><th class=n>p95 ms</th></tr>${m.stages.map(s=>`<tr><td>${s.stage}</td><td class=n>${s.n}</td><td class=n>${f(s.p50)}</td><td class=n>${f(s.p95)}</td></tr>`).join('')}</table><p class=muted>SLO ${m.sloMs} ms/turn · breaches ${m.breaches} · LiveKit metric events ${m.liveKit.length}</p>`+
+   (m.voiceStages.some(s=>s.n)?`<h3 style="margin:.6em 0 .2em">Spoken calls (LiveKit metrics)</h3><table><tr><th>stage</th><th class=n>n</th><th class=n>p50 ms</th><th class=n>p95 ms</th></tr>${m.voiceStages.map(s=>`<tr><td>${s.stage}</td><td class=n>${s.n}</td><td class=n>${f(s.p50)}</td><td class=n>${f(s.p95)}</td></tr>`).join('')}</table>`:'');
   $('traces').innerHTML=`<table><tr><th>caller</th><th>planner</th><th>tool calls</th><th class=n>plan</th><th class=n>tool</th><th class=n>total ms</th></tr>${m.recent.map(t=>`<tr><td>${esc(t.text)}</td><td>${esc(t.planner)}</td><td>${t.toolCalls.map(c=>esc(c.name+':'+(c.result?.status??'ok'))).join('<br>')}</td><td class=n>${f(t.ms.plan)}</td><td class=n>${f(t.ms.tool)}</td><td class=n>${t.ms.total}</td></tr>`).join('')}</table>`}
 async function setA(kind,name){await api('/api/config',{kind,name});refresh()}
 async function onb(){$('draft').innerHTML='<p class=muted>Importing…</p>';await api('/api/onboarding',{source:src.value});refresh()}

@@ -189,7 +189,19 @@ export function createApp(opts: { dataDir: string; env?: Record<string, string |
         const xs = turns.map((t) => t.ms[k]).filter((x): x is number => x != null);
         return { stage: k, n: xs.length, p50: pct(xs, 50), p95: pct(xs, 95) };
       });
-      return { sloMs, stages, breaches: turns.filter((t) => t.ms.total > sloMs).length, recent: turns.slice(-12).reverse(),
+      // Spoken calls: LiveKit's own per-stage metrics, as the worker reported them.
+      const lk = [...calls.values()].flatMap((c) => (c.metrics ?? []) as any[]);
+      const voiceStage = (stage: string, type: string, field: string) => {
+        const xs = lk.filter((m) => m?.type === type && typeof m[field] === "number").map((m) => m[field] as number);
+        return { stage, n: xs.length, p50: pct(xs, 50), p95: pct(xs, 95) };
+      };
+      const voiceStages = [
+        voiceStage("end of utterance (VAD)", "eou_metrics", "endOfUtteranceDelayMs"),
+        voiceStage("STT (whisper)", "stt_metrics", "durationMs"),
+        voiceStage("LLM time to first token", "llm_metrics", "ttftMs"),
+        voiceStage("TTS time to first byte", "tts_metrics", "ttfbMs"),
+      ];
+      return { sloMs, stages, voiceStages, breaches: turns.filter((t) => t.ms.total > sloMs).length, recent: turns.slice(-12).reverse(),
         liveKit: [...calls.values()].flatMap((c) => (c.metrics ?? []).map((m) => ({ callId: c.id, m }))).slice(-20) };
     },
     /** Mock payments only: what the pay page's button does. Event id is per order, so double-clicks dedupe. */

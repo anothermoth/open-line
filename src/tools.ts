@@ -52,7 +52,7 @@ export function toolSpecs(menu: Menu): Record<ToolName, { description: string; s
 }
 
 const YES = /\b(yes|yeah|yep|yup|correct|right|sure|go ahead|place it|sounds good|that'?s it|confirm(ed)?|perfect)\b/i;
-const NOT_YET = /\b(no|nope|wait|actually|hold on|change|instead)\b/i;
+const NOT_YET = /\b(no|not|nope|wait|actually|hold on|change|instead)\b/i;
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
 
 /** The caller just said yes to an unchanged read-back. The orchestrator commits this itself instead of trusting the model to. */
@@ -73,7 +73,7 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
     if (!parseItems(said, m).some((l) => l.itemId === itemId)) return `The caller hasn't asked for ${it.name}.`;
     const heard = new Set(matchChoices(norm(said), it.groups));
     const extra = choiceIds.filter((c) => !heard.has(c));
-    if (extra.length) return `The caller didn't ask for: ${extra.join(", ")}. Don't add options they didn't say.`;
+    if (extra.length) return `The caller didn't ask for: ${extra.join(", ")}. They said: ${[...heard].join(", ") || "no options"}. Call add_item again with exactly those.`;
     const lastSaid = guest().at(-1) ?? "";
     if (call.cart.some((l) => l.itemId === itemId && JSON.stringify([...l.choiceIds].sort()) === JSON.stringify([...choiceIds].sort())) && !parseItems(lastSaid, m).some((l) => l.itemId === itemId))
       return `${it.name} is already in the order and the caller didn't just ask for another.`;

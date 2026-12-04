@@ -14,3 +14,20 @@ export function buildLiveKitAgent(instructions: string, backend: ToolBackend, sp
   );
   return new voice.Agent({ instructions, tools });
 }
+
+/**
+ * LiveKit as transport only: the turn goes to the Open Line core (/api/calls/:id/say), which runs the same
+ * orchestrator the evals score (model or local rules, read-back, commit guard), and LiveKit speaks the reply.
+ */
+export class CoreBrainAgent extends voice.Agent {
+  #say: (text: string) => Promise<string>;
+  constructor(say: (text: string) => Promise<string>) {
+    super({ instructions: "Replies come from the Open Line core orchestrator." });
+    this.#say = say;
+  }
+  override async llmNode(chatCtx: llm.ChatContext): Promise<ReadableStream<string>> {
+    const last = [...chatCtx.items].reverse().find((i: any) => i.type === "message" && i.role === "user") as any;
+    const reply = await this.#say(last?.textContent ?? "");
+    return new ReadableStream<string>({ start(c) { c.enqueue(reply); c.close(); } });
+  }
+}

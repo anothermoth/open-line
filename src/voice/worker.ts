@@ -9,7 +9,7 @@ import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@liveki
 import * as openai from "@livekit/agents-plugin-openai";
 import * as silero from "@livekit/agents-plugin-silero";
 import { fileURLToPath } from "node:url";
-import { buildLiveKitAgent } from "./livekit-agent.ts";
+import { buildLiveKitAgent, CoreBrainAgent } from "./livekit-agent.ts";
 import { systemPrompt } from "../local-agent.ts";
 import { toolSpecs } from "../tools.ts";
 
@@ -23,7 +23,11 @@ export default defineAgent({
     await ctx.connect();
     const { callId, reply } = await post("/api/calls", { from: `livekit:${ctx.room.name}` });
     const { menu } = await fetch(API + "/api/state").then((r) => r.json());
-    const agent = buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args), toolSpecs(menu));
+    // OPEN_LINE_BRAIN=core: the core decides every turn (what the evals measure); otherwise the LiveKit LLM calls the tools itself.
+    const coreBrain = process.env.OPEN_LINE_BRAIN === "core";
+    const agent = coreBrain
+      ? new CoreBrainAgent(async (text) => (await post(`/api/calls/${callId}/say`, { text })).reply)
+      : buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args), toolSpecs(menu));
     const env = process.env;
     const local = env.LOCAL_SPEECH_URL;
     const names = menu.items.map((i: any) => i.name).join(", ");
@@ -41,8 +45,18 @@ export default defineAgent({
     });
     // LiveKit's own per-stage metrics (STT, LLM TTFT, TTS TTFB, end-of-utterance) go to the dashboard.
     session.on(voice.AgentSessionEventTypes.MetricsCollected, (ev: any) => void post(`/api/calls/${callId}/metrics`, ev.metrics).catch(() => {}));
+    // Post what the caller said as soon as STT finalizes, before the LLM runs: the tool layer checks the cart against it.
+    const posted: string[] = [];
+    session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev: any) => {
+      if (coreBrain) return; // the core records its own transcript
+      if (!ev.isFinal || !ev.transcript?.trim()) return;
+      posted.push(ev.transcript.trim());
+      void post(`/api/calls/${callId}/transcript`, { who: "guest", text: ev.transcript.trim() }).catch(() => {});
+    });
     session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev: any) => {
       const item = ev.item;
+      if (coreBrain) return;
+      if (item?.role === "user" && posted.some((p) => (item.textContent ?? "").includes(p))) return; // already sent
       if (item?.type === "message") void post(`/api/calls/${callId}/transcript`, { who: item.role === "user" ? "guest" : "agent", text: item.textContent ?? "" }).catch(() => {});
     });
     // Text-only when no TTS is configured: don't wait on audio playout to release transcripts.
