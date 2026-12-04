@@ -2,11 +2,11 @@
 
 ![local agent eval](reports/badge.svg) [![hard voice evals](reports/hard-evals-badge.svg)](reports/hard-evals.md) [![ci](https://github.com/anothermoth/open-line/actions/workflows/ci.yml/badge.svg)](https://github.com/anothermoth/open-line/actions/workflows/ci.yml)
 
-A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys; an opt-in **Gemini Live** voice adapter trades that for a real model holding the conversation. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
+A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys; an opt-in **Gemini Live** voice adapter trades that for a real model holding the conversation. The voice side is a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
 
-> **Demo only.** This is a personal demo inspired by Owner.com's public product pages. It is not affiliated with Owner.com and is not an integration with it. The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc).
+> **Demo only.** The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc). This project is not affiliated with Hearth Pizzeria, whose public menu page is used only as a sample for the import demo.
 
-**Demo video (3:28, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a hard spoken LiveKit call: restaurant chatter at 15 dB SNR under the caller, who changes their mind; turns decided by the rules planner (no LLM). Then a **Gemini Live call in Spanish** (opt-in adapter, native-audio model, same tools), then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order (14.0 s including this video's pauses), the evals (including the hard voice-eval rows), and the cost table. **Audio disclosure.** Rules-planner and fallback calls: the agent is **Kokoro-82M** (`af_heart`), the caller is Kokoro `am_michael` (fallback segment: the voices in [`evals/demo-calls.json`](evals/demo-calls.json)); the soundtrack re-renders the same transcript with Kokoro at the real call's timing (sample-identical to what the speech server spoke live; not the LiveKit/Opus room capture). Gemini Live call: the agent voice is **Gemini's own audio** (voice `Sulafat`, model `gemini-2.5-flash-native-audio-latest`), taken as native 24 kHz PCM straight from the model stream, not re-rendered and not the Opus room mix; only the caller (Kokoro `em_alex`) is re-rendered at the real timing. All audio is resampled to 48 kHz with ffmpeg's windowed-sinc resampler, loudness-normalized to −16 LUFS (this take, after the float32 remake: integrated −15.9 LUFS, true peak −4.3 dBTP, zero clipped samples) and encoded as stereo AAC-LC at **192.4 kbps** by ffprobe (`ffmpeg -b:a 192k`); the speech is dual-mono, and a −66 dB pink-noise bed is mixed in because ffmpeg's native AAC encoder only reached ~100–135 kbps on band-limited speech with digital silence. Voice-to-voice on that take: hard call (rules planner, in the 15 dB noise) **3.8 · 1.4 · 1.1 · 1.0 s**, Gemini Live call **1.8 · 1.5 · 1.5 s**, fallback **5.1 · 1.1 · 1.2 s** (corrected clock). This is a genuine run (take 3 of 3 in the final session; take 1 failed the Gemini gate, take 2 had a 5.6 s last turn on the hard call); the soundtrack was remade in float32 from the same takes (native Gemini dumps, not the LiveKit/Opus room capture). An automated audio QA gate ([`scripts/audio-qa.py`](scripts/audio-qa.py), report: [`reports/audio-qa.md`](reports/audio-qa.md)) fails a take that clips, exceeds −1.0 dBTP, has a mid-speech dropout, or misses the −16 LUFS target. The 4 s model timeout is a demo-only setting.
+**Demo video (3:28, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a hard spoken LiveKit call: restaurant chatter at 15 dB SNR under the caller, who changes their mind; turns decided by the rules planner (no LLM). Then a **Gemini Live call in Spanish** (opt-in adapter, native-audio model, same tools), then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order (14.0 s including this video's pauses), the evals (including the hard voice-eval rows), and the unit-economics figures. **Audio disclosure.** Rules-planner and fallback calls: the agent is **Kokoro-82M** (`af_heart`), the caller is Kokoro `am_michael` (fallback segment: the voices in [`evals/demo-calls.json`](evals/demo-calls.json)); the soundtrack re-renders the same transcript with Kokoro at the real call's timing (sample-identical to what the speech server spoke live; not the LiveKit/Opus room capture). Gemini Live call: the agent voice is **Gemini's own audio** (voice `Sulafat`, model `gemini-2.5-flash-native-audio-latest`), taken as native 24 kHz PCM straight from the model stream, not re-rendered and not the Opus room mix; only the caller (Kokoro `em_alex`) is re-rendered at the real timing. All audio is resampled to 48 kHz with ffmpeg's windowed-sinc resampler, loudness-normalized to −16 LUFS (this take, after the float32 remake: integrated −15.9 LUFS, true peak −4.3 dBTP, zero clipped samples) and encoded as stereo AAC-LC at **192.4 kbps** by ffprobe (`ffmpeg -b:a 192k`); the speech is dual-mono, and a −66 dB pink-noise bed is mixed in because ffmpeg's native AAC encoder only reached ~100–135 kbps on band-limited speech with digital silence. Voice-to-voice on that take: hard call (rules planner, in the 15 dB noise) **3.8 · 1.4 · 1.1 · 1.0 s**, Gemini Live call **1.8 · 1.5 · 1.5 s**, fallback **5.1 · 1.1 · 1.2 s** (corrected clock). This is a genuine run (take 3 of 3 in the final session; take 1 failed the Gemini gate, take 2 had a 5.6 s last turn on the hard call); the soundtrack was remade in float32 from the same takes (native Gemini dumps, not the LiveKit/Opus room capture). An automated audio QA gate ([`scripts/audio-qa.py`](scripts/audio-qa.py), report: [`reports/audio-qa.md`](reports/audio-qa.md)) fails a take that clips, exceeds −1.0 dBTP, has a mid-speech dropout, or misses the −16 LUFS target. The 4 s model timeout is a demo-only setting.
 
 [![Demo: spoken LiveKit call with live latency panel](docs/demo-poster.jpg)](docs/demo.mp4)
 
@@ -17,38 +17,31 @@ A self-hosted, phone-first restaurant ordering stack. It runs free and offline w
 3. **Writeback.** The order goes to whichever POS adapter is configured. Resubmits and concurrent retries produce one order.
 4. **Pay by link.** The agent never takes a card on the call. The guest gets a text with a pay link. The payment webhook marks the order paid, once.
 
-## Where this differs from Owner.com
+## Unit economics
 
-| | Owner.com (public info) | This stack |
-| --- | --- | --- |
-| AI phone ↔ POS | Owner's AI Phone requires **Owner POS** ([help center](https://help.owner.com/en/articles/18425969-set-up-and-manage-ai-phone)) | **POS-agnostic**: one canonical order, translated per vendor by an adapter. Two mock POS adapters, switchable live or by `POS_ADAPTER` |
-| Onboarding | The Owner team sets AI Phone up during onboarding; some restaurants are waitlisted (same source) | **Self-serve**: URL/PDF → reviewed menu in under a second with the local extractor, then human approval. Offline fixture fallback |
-| Hosting | SaaS | **`docker compose up`**, your box, your data |
+Public list prices for running the phone agent, computed by [`src/costs.ts`](src/costs.ts) from [`src/costs.json`](src/costs.json). The dashboard shows the same figures. Fetched 2026-12-03/04. List prices, not quotes.
 
-### Cost, line by line
+**Per call minute** (variable voice cost):
 
-Monthly list prices for the parts both sides offer. Open Line's voice runs on LiveKit Cloud's Ship plan with LiveKit Inference models (the free local speech shown in the demo costs $0 but needs your own CPU). Computed by [`src/costs.ts`](src/costs.ts) from [`src/costs.json`](src/costs.json); the dashboard's cost panel shows the same table.
+| Path | per call minute |
+| --- | ---: |
+| Self-hosted local speech (faster-whisper + Kokoro or Piper, as in the demo) | **$0** |
+| Gemini Live audio | **$0.023** ($0.005 in + $0.018 out) |
 
-| Line | Owner, 150 min | Open Line, 150 min | Owner, 1,000 min | Open Line, 1,000 min |
-| --- | --- | --- | --- | --- |
-| Website | in bundle | not offered (excluded) | in bundle | not offered (excluded) |
-| Online ordering + menu import | in bundle | $0 (open source) | in bundle | $0 |
-| Platform / voice plan | $699.00 (AI Phone bundle, 150 min incl.) | $50.00 (LiveKit Ship, 5,000 agent min incl.) | $699.00 | $50.00 |
-| AI phone minutes over plan | $0.00 | $0.00 | $212.50 (850 × $0.25) | $0.00 |
-| Phone number + inbound telephony | in bundle | $0.50 (1 number free; 100 min incl., then $0.01) | in bundle | $9.00 |
-| Speech-to-text | in bundle | $0.72 (Deepgram Nova-3, $0.0048/min) | in bundle | $4.80 |
-| Text-to-speech | in bundle | $2.70 (Deepgram Aura-2, $0.018/min) | in bundle | $18.00 |
-| LLM tokens | in bundle | $0.43 (Gemini 3.8 Flash, $0.0029/min) | in bundle | $2.90 |
-| Hosting (app + API) | in bundle | $10.00 (Hetzner from €5.49/mo excl. VAT; $10 budgeted) | in bundle | $10.00 |
-| **Total** | **$699.00** | **$64.35** | **$911.50** | **$94.70** |
-| Total with Gemini Live instead of STT + TTS + LLM | — | **$63.95** (Gemini Live audio $3.45) | — | **$92.00** (Gemini Live audio $23.00) |
-| Payments (outside totals) | 5% guest fee paid by diners: $87.50 | Stripe 2.9% + 30¢: $65.75 | $582.75 | $437.90 |
+Gemini Live bills both directions for every minute — an upper bound, since the agent does not talk the whole call. Text tokens for the prompt and tool results are not counted (**unverified**). Free tier: $0, but Google may use free-tier data.
 
-- **Sources:** [Owner pricing](https://www.owner.com/pricing), [Owner AI Phone price ($699/150 min, $0.25/min)](https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants), [LiveKit pricing](https://livekit.com/pricing) (plan allotments, telephony, per-minute STT/TTS/LLM rates), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud). Fetched 2026-12-03/04. List prices, not quotes.
-- **Excluded from both sides** because Open Line doesn't offer them: branded website builder and SEO, native app, marketing and loyalty, human support, POS hardware. Owner's $699 also covers those, so this table is the voice-and-ordering slice only.
-- **Assumptions (ours, not sourced):** payments assume 3 minutes and a $35 ticket per phone order (50 orders at 150 min, 333 at 1,000). Owner's own card-processing rate is not on its pricing page, so it is left out (**unverified**). LiveKit Inference credits included in plans were not counted, so the voice lines are an upper bound.
-- **Gemini Live column:** replace STT + TTS + LLM with Gemini Live audio at Google's paid list price, **$0.005/min in + $0.018/min out = $0.023 per call minute**, assuming both directions are billed for every minute (an upper bound: the agent talks about half the call). Totals: **$63.95** at 150 min and **$92.00** at 1,000 min (vs $64.35 / $94.70 for the LiveKit Inference pipeline, $699 / $911.50 for Owner). Text tokens for the prompt and tool results are not counted (**unverified**). Free tier: $0, but Google may use the data. The dashboard's cost panel shows this as a third column.
-- **LLM sensitivity:** Google lists Gemini 3.8 Flash at $0.75 / $3.75 per 1M input/output tokens through 2026-12-31, doubling on 2027-01-01. Our worker's prompts measured ~1.5–2.1k tokens per model call; at an assumed 4 uncached calls a minute that is about $0.0066/min, or $6.60 at 1,000 min, instead of LiveKit's $0.0029/min.
+**Monthly**, at 150 and 1,000 AI phone minutes, plus a small VPS for the app:
+
+| Path | 150 min / month | 1,000 min / month |
+| --- | ---: | ---: |
+| Self-hosted (local speech) | **$10.00** | **$10.00** |
+| Gemini Live | **$13.45** | **$33.00** |
+
+- **Breakdown:** hosting is $10/mo (Hetzner Cloud shared, from €5.49/mo excl. VAT; $10 budgeted). Gemini Live voice is $3.45 at 150 min and $23.00 at 1,000 min.
+- **Payments** sit outside these totals (assumption: 3 min and a $35 ticket per phone order, so 50 orders at 150 min and 333 at 1,000). Stripe 2.9% + $0.30 comes to $65.75 and $437.90 respectively.
+- **Sources:** [LiveKit pricing](https://livekit.com/pricing), [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing), [Deepgram pricing](https://deepgram.com/pricing), [Stripe pricing](https://stripe.com/pricing), [Hetzner Cloud](https://www.hetzner.com/cloud).
+- **LiveKit Cloud (optional):** if you run media on LiveKit Cloud Ship instead of a local livekit-server, their list prices are $50/mo plus published agent and telephony per-minute rates. LiveKit Inference also publishes per-minute STT/TTS/LLM rates (Deepgram Nova-3 $0.0048, Aura-2 $0.018, Gemini 3.8 Flash $0.0029) if you use that pipeline instead of local speech.
+- **LLM token note:** Google lists Gemini 3.8 Flash at $0.75 / $3.75 per 1M input/output tokens through 2026-12-31, doubling on 2027-01-01. Prompts measured here were about 1.5–2.1k tokens per model call; at an assumed 4 uncached calls a minute that is about $0.0066/min, or $6.60 at 1,000 min, instead of LiveKit Inference's $0.0029/min rate.
 
 ### Real menu import
 
@@ -263,7 +256,7 @@ Every external service sits behind an interface in [`src/types.ts`](src/types.ts
 | POS | `mock-square` (Square-Orders-shaped payload) | `mock-toast` (Toast-shaped payload) | `square` (Orders API, sandbox by default), `toast`, `clover` | `square` written from public docs, **not run live**. `toast` and `clover` are interface slots that throw: order writes need partner/app approval |
 | Payments | `mock`: local pay page that posts a webhook through the same handler | — | `stripe`: Checkout Session with an idempotency key and signed webhook (pattern from [stripe-donate-poc](https://github.com/anothermoth/stripe-donate-poc)) | Signature check unit-tested offline. **Session creation not run live** |
 | SMS | `mock`: outbox shown as the guest's phone | — | `twilio`: Messages API | **Not run live** |
-| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`), the stack Owner's [Voice AI posting](https://jobs.ashbyhq.com/owner/5111e550-3249-4505-b545-a6ce47b38133) lists | **Run for real** against a local livekit-server, text and spoken audio (local STT/TTS, and Gemini Live audio-to-audio). Telephony (SIP, phone numbers) **not run** |
+| Voice | `local-sim`: the dashboard is the phone (text, plus optional browser speech) | — | LiveKit Agents worker (`npm run worker`) | **Run for real** against a local livekit-server, text and spoken audio (local STT/TTS, and Gemini Live audio-to-audio). Telephony (SIP, phone numbers) **not run** |
 
 The mock POS payload shapes are simplified approximations, for showing the translation seam. They are not validated against Square's or Toast's schemas.
 
@@ -285,7 +278,7 @@ scripts/make-fixtures.ts  derives fixtures from restaurant-site-poc's sample men
 These are not here yet:
 
 - High availability. State is a single JSON file, so this is one process, not HA. The HA path is Postgres for state, stateless app replicas behind a proxy, and LiveKit as its own scaled unit.
-- Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so the telephony line in the cost table is list price, not measured.
+- Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so any LiveKit Cloud telephony line is list price, not measured.
 - Languages other than English and Spanish.
 - Delivery.
 - Loyalty, marketing, a website or online-ordering cart, and a branded app. [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc) covers the site and cart separately.

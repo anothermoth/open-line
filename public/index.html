@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Owner-clone demo</title>
+<title>Open Line</title>
 <style>
   :root{--b:#b4321f;--g:#f6f3ef;--t:#222}
   *{box-sizing:border-box} body{margin:0;font:14px/1.45 system-ui,sans-serif;color:var(--t);background:var(--g)}
@@ -24,7 +24,7 @@
   .badge{font-size:11px;border-radius:4px;padding:1px 5px;background:#eee} .paid{background:#d1f5d9} .unpaid{background:#ffe3e3}
 </style></head>
 <body>
-<header><h1>Owner-clone demo</h1><small>Ember &amp; Elm Kitchen · fictional sample data · runs offline</small>
+<header><h1>Open Line</h1><small>Ember &amp; Elm Kitchen · fictional sample data · runs offline</small>
   <div class="chips" id="chips"></div></header>
 <main>
 <section>
@@ -58,7 +58,7 @@
   <div id="sms"></div>
 </section>
 <section>
-  <h2>5 · Cost vs Owner.com <b>like-for-like, public list prices</b></h2>
+  <h2>5 · Unit economics <b>public list prices</b></h2>
   <div id="cost"></div>
 </section>
 <section style="grid-column:span 2">
@@ -101,15 +101,23 @@ function q(t){$('say').value=t;send()}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(SR)$('mic').hidden=false;
 function listen(){const r=new SR();r.lang='en-US';r.onresult=e=>{$('say').value=e.results[0][0].transcript;send()};r.start()}
 async function costs(){C=C||await api('/api/costs');
-  const v=x=>typeof x==='number'?$$(x):esc(x), t=k=>{const r=C[k];return `<table><tr><th>${r.minutes} AI phone min / month</th><th class=n>Owner</th><th class=n>Open Line</th><th class=n>Open Line + Gemini Live</th></tr>`+
-   r.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.owner)}</td><td class=n>${v(l.openLine)}</td><td class=n>${v(l.gemini)}</td></tr>`).join('')+
-   `<tr><td><b>Total, like-for-like lines</b></td><td class=n><b>${$$(r.totals.owner)}</b></td><td class=n><b>${$$(r.totals.openLine)}</b></td><td class=n><b>${$$(r.totals.gemini)}</b></td></tr>
-   <tr class=muted><td>Payments, outside totals</td><td class=n>${$$(r.payments.ownerGuestFee)} guest fee</td><td class=n>${$$(r.payments.openLineStripe)} Stripe</td><td class=n>same</td></tr></table>
-   <p class=muted>${esc(r.payments.note)}</p>`};
-  $('cost').innerHTML=t('at150')+t('at1000')+`<p class=muted>Not offered here, so excluded from both: ${esc(C.excluded.join(', '))}. ${esc(C.note)} Sources:
-   <a href="${C.owner.sources.aiPhone}" target=_blank>Owner AI Phone</a>, <a href="${C.owner.sources.platform}" target=_blank>Owner pricing</a>,
-   <a href="${C.openLine.sources.liveKit}" target=_blank>LiveKit</a>, <a href="${C.openLine.sources.gemini}" target=_blank>Gemini</a>,
-   <a href="${C.openLine.sources.stripe}" target=_blank>Stripe</a>, <a href="${C.openLine.sources.vps}" target=_blank>Hetzner</a>. Onboarding tokens spent here: ${$$(S.onboardingSpendUsd||0)}.</p>`}
+  const v=x=>typeof x==='number'?$$(x):esc(x), src=C.rates.sources, a=C.at150, b=C.at1000;
+  $('cost').innerHTML=`<table><tr><th>Path</th><th class=n>per call minute</th><th class=n>150 min / month</th><th class=n>1,000 min / month</th></tr>
+   <tr><td>Self-hosted (local speech)</td><td class=n>${$$(a.perMinute.local)}</td><td class=n>${$$(a.totals.local)}</td><td class=n>${$$(b.totals.local)}</td></tr>
+   <tr><td>Gemini Live</td><td class=n>$${a.perMinute.gemini.toFixed(3)}</td><td class=n>${$$(a.totals.gemini)}</td><td class=n>${$$(b.totals.gemini)}</td></tr></table>
+   <p class=muted>Monthly totals include $${C.rates.vpsMonthlyUsdBudget.toFixed(2)} hosting. Local speech is $0/min. Gemini Live is $0.005/min in + $0.018/min out (both directions billed, upper bound).</p>
+   <table><tr><th>Line at 1,000 min</th><th class=n>Self-hosted</th><th class=n>Gemini Live</th></tr>`+
+   b.lines.map(l=>`<tr title="${esc(l.note||'')}"><td>${esc(l.item)}</td><td class=n>${v(l.local)}</td><td class=n>${v(l.gemini)}</td></tr>`).join('')+
+   `<tr><td><b>Total</b></td><td class=n><b>${$$(b.totals.local)}</b></td><td class=n><b>${$$(b.totals.gemini)}</b></td></tr>
+   <tr class=muted><td>Payments, outside totals</td><td class=n>${$$(b.payments.stripe)} Stripe</td><td class=n>same</td></tr></table>
+   <p class=muted>${esc(b.payments.note)} ${esc(C.note)} Sources:
+   <a href="${src.liveKit}" target=_blank>LiveKit</a>,
+   <a href="${src.gemini}" target=_blank>Gemini</a>,
+   <a href="${src.deepgram}" target=_blank>Deepgram</a>,
+   <a href="${src.stripe}" target=_blank>Stripe</a>,
+   <a href="${src.vps}" target=_blank>Hetzner</a>.
+   LiveKit Cloud Ship is an optional media host ($50/mo plus published per-minute rates) if you do not run a local livekit-server.
+   Onboarding tokens spent here: ${$$(S.onboardingSpendUsd||0)}.</p>`}
 refresh().then(costs); setInterval(refresh,4000);
 </script>
 </body></html>

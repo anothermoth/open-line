@@ -18,10 +18,15 @@ test("Gemini Live gets one function declaration per shared tool, with plain JSON
   assert.ok(add.parametersJsonSchema.properties.itemId.enum.includes("garlic-knots"), "add_item takes a menu itemId enum");
 });
 
-test("cost model: Gemini Live replaces STT + TTS + LLM at $0.023/min (both directions billed)", () => {
+test("unit economics: Gemini Live is $0.023/min (both directions billed); local speech is $0/min plus hosting", () => {
   const r = compare(1000);
   const line = r.lines.find((l) => l.item.startsWith("Gemini Live audio"))!;
   assert.equal(line.gemini, 23);
-  assert.equal(r.lines.find((l) => l.item === "Speech-to-text")!.gemini, "in Gemini Live");
-  assert.equal(r.totals.gemini, 92);
+  assert.equal(r.perMinute.gemini, 0.023);
+  assert.equal(r.perMinute.local, 0);
+  assert.equal(r.totals.local, 10);
+  assert.equal(r.totals.gemini, 33);
+  const r150 = compare(150);
+  assert.equal(r150.totals.local, 10);
+  assert.equal(r150.totals.gemini, 13.45);
 });

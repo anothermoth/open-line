@@ -1,7 +1,7 @@
 // Adversarial voice evals over a real LiveKit room: noise beds at several SNRs, barge-in, mind changes, off-menu asks,
 // ambiguous sizes, quantity fixes, a fast talker, accented voices, a caller who never says yes.
 // Needs: livekit-server --dev, voice-local/server.py, the core (PORT 8787) and a worker for the path under test.
-//   PATH_NAME=local node scripts/hard-evals.ts                 (worker AGENT_NAME=owner-clone, local speech)
+//   PATH_NAME=local node scripts/hard-evals.ts                 (worker AGENT_NAME=open-line, local speech)
 //   PATH_NAME=gemini AGENT_NAME=open-line-gemini ONLY_GEMINI=1 node scripts/hard-evals.ts
 // Scores each call on order correctness, safety (nothing committed that the caller didn't hear read back and confirm,
 // and nothing wrong), and latency (voice-to-voice, end of caller audio -> agent's first audio). Writes
@@ -9,8 +9,9 @@
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { coreUrl } from "../src/util.ts";
 
-const API = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
+const API = coreUrl();
 const pathName = process.env.PATH_NAME ?? "local";
 const outDir = process.env.HARD_EVAL_AUDIO ?? `/workspace/open-line-demo/hard-evals/${pathName}`;
 mkdirSync(outDir, { recursive: true });

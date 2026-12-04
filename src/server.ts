@@ -72,4 +72,4 @@ createServer(async (req, res) => {
   } catch (err) {
     json(400, { error: (err as Error).message });
   }
-}).listen(PORT, () => console.log(`owner-clone on http://localhost:${PORT}  adapters=${JSON.stringify(app.selected)}`));
+}).listen(PORT, () => console.log(`open-line on http://localhost:${PORT}  adapters=${JSON.stringify(app.selected)}`));

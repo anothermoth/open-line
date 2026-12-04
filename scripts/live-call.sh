@@ -6,12 +6,13 @@
 # Recordings: $LIVE_CALL_DIR (default /workspace/open-line-demo/live-calls). Menu: LIVE_MENU (default: Hearth Pizzeria's public menu page).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-TOOLS=${TOOLS:-/workspace/owner-clone-tools}
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TOOLS=${TOOLS:-"$ROOT/../open-line-tools"}
 LOGS=${LIVE_LOGS:-/workspace/open-line-demo/live-logs}; mkdir -p "$LOGS"
 export LIVE_CALL_DIR=${LIVE_CALL_DIR:-/workspace/open-line-demo/live-calls}; mkdir -p "$LIVE_CALL_DIR"
 [ -f .env ] && set -a && . ./.env && set +a
 MODE=${1:-$([ -n "${GEMINI_API_KEY:-}" ] && echo gemini || echo local)}
-export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret OWNER_CLONE_URL=http://localhost:8787 LOCAL_SPEECH_URL=http://localhost:8000/v1
+export LIVEKIT_URL=ws://127.0.0.1:7880 LIVEKIT_API_KEY=devkey LIVEKIT_API_SECRET=secret OPEN_LINE_URL=http://localhost:8787 LOCAL_SPEECH_URL=http://localhost:8000/v1
 PIDS=()
 cleanup() { echo; echo "stopping…"; for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
@@ -22,7 +23,7 @@ if [ ! -x "$TOOLS/bin/cloudflared" ]; then mkdir -p "$TOOLS/bin"; curl -sSL -o "
 curl -s -o /dev/null http://127.0.0.1:7880 || { up livekit "$TOOLS/livekit-server" --dev; sleep 2; }
 curl -s -o /dev/null http://localhost:8000/v1 || { up speech "$TOOLS/venv/bin/python" voice-local/server.py --voices "$TOOLS/voices" --kokoro-dir "$TOOLS/kokoro" --port 8000; wait_for speech "voice-local on"; }
 if ! curl -s -o /dev/null http://localhost:8787/healthz; then
-  up core env DATA_DIR=/workspace/open-line-demo/live-data PORT=8787 node src/server.ts; wait_for core "owner-clone on"
+  up core env DATA_DIR=/workspace/open-line-demo/live-data PORT=8787 node src/server.ts; wait_for core "open-line on"
   # Menu: the real Hearth Pizzeria page by default (LIVE_MENU=<url or fixture path> to change); falls back to the bundled fixture.
   MENU=${LIVE_MENU:-https://hearthpizzeria.com/needham-hearth-pizzeria-food-menu}
   IMPORTED=$(curl -s -XPOST localhost:8787/api/onboarding -d "{\"source\":\"$MENU\"}" || true)

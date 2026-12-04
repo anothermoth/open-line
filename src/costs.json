@@ -1,37 +1,29 @@
 {
   "fetched": "2026-12-03/04",
-  "note": "Public list prices, not quotes. Line by line, like-for-like where both sides offer the item. Owner items we don't build are excluded from both totals and listed separately.",
+  "note": "Public list prices, not quotes. Variable voice cost is per call minute; monthly totals add a small VPS for the app. Payments are shown outside the totals.",
   "assumptions": {
     "minutesPerPhoneOrder": 3,
     "avgTicketUsd": 35,
     "why": "Our assumptions, not sourced. They only affect the payments line, which is shown outside the totals."
   },
-  "owner": {
-    "aiPhoneBundleMonthly": 699, "aiPhoneIncludedMinutes": 150, "aiPhoneOveragePerMin": 0.25,
-    "flexMonthly": 249, "flexOrderFeePct": 5, "flatMonthly": 499, "guestSupportFeePct": 5,
-    "sources": {
-      "aiPhone": "https://www.owner.com/blog/best-ai-phone-ordering-systems-for-restaurants",
-      "platform": "https://www.owner.com/pricing"
-    }
-  },
-  "openLine": {
+  "rates": {
+    "sttPerMin": 0.0048, "sttModel": "Deepgram Nova-3 (LiveKit Inference, Build/Ship)",
+    "ttsPerMin": 0.018, "ttsModel": "Deepgram Aura-2 (LiveKit Inference, Build/Ship)",
+    "llmPerMin": 0.0029, "llmModel": "Gemini 3.8 Flash (LiveKit Inference per-minute rate)",
     "liveKitShipMonthly": 50,
     "liveKitAgentMinutesIncluded": 5000, "liveKitAgentPerMin": 0.01,
     "liveKitInboundMinutesIncluded": 100, "liveKitInboundPerMin": 0.01,
     "liveKitFreeNumbers": 1, "liveKitNumberMonthly": 1.0,
-    "sttPerMin": 0.0048, "sttModel": "Deepgram Nova-3 (LiveKit Inference, Build/Ship)",
-    "ttsPerMin": 0.018, "ttsModel": "Deepgram Aura-2 (LiveKit Inference, Build/Ship)",
-    "llmPerMin": 0.0029, "llmModel": "Gemini 3.8 Flash (LiveKit Inference per-minute rate)",
     "geminiTokens": { "model": "gemini-3.8-flash", "inPerM": 0.75, "outPerM": 3.75, "note": "Google list price through 2026-12-31; $1.50 / $7.50 from 2027-01-01." },
-    "geminiLive": { "model": "gemini-3.1-flash-live-preview", "audioInPerMin": 0.005, "audioOutPerMin": 0.018, "note": "Google paid-tier list price for Live audio. We bill both directions for every call minute (upper bound: the agent doesn't talk the whole call); text tokens for the prompt and tool results are not counted. Free tier: $0, but Google may use the data to improve its products." },
+    "geminiLive": { "model": "gemini-2.5-flash-native-audio-latest", "audioInPerMin": 0.005, "audioOutPerMin": 0.018, "note": "Google paid-tier list price for Live audio. Both directions billed for every call minute (upper bound: the agent does not talk the whole call). Text tokens for the prompt and tool results are not counted. Free tier: $0, but Google may use the data to improve its products." },
     "vpsMonthlyEur": 5.49, "vpsMonthlyUsdBudget": 10, "vpsNote": "Hetzner Cloud shared Regular Performance, from EUR 5.49/mo excl. VAT. We budget $10/mo to cover VAT and currency.",
     "stripePct": 2.9, "stripeFixed": 0.30,
     "sources": {
       "liveKit": "https://livekit.com/pricing",
       "gemini": "https://ai.google.dev/gemini-api/docs/pricing",
+      "deepgram": "https://deepgram.com/pricing",
       "vps": "https://www.hetzner.com/cloud",
       "stripe": "https://stripe.com/pricing"
     }
-  },
-  "excluded": ["Branded website builder and SEO", "Native mobile app", "Marketing automation and loyalty", "Human support / account management", "POS hardware"]
+  }
 }

@@ -6,6 +6,10 @@
 import { spawn, execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const TOOLS = process.env.TOOLS ?? join(ROOT, "..", "open-line-tools");
 
 const OUT = process.env.OUT_DIR ?? "/workspace/open-line-demo";
 const APP = process.env.APP_URL ?? "http://localhost:8787";
@@ -55,16 +59,16 @@ const card = (title: string, body: string) => "data:text/html;charset=utf-8," + 
 
 // Spoken calls: a real LiveKit call (synthesized caller) with captions timed against it; the call's audio is placed on the timeline.
 const clips: { file: string; startMs: number }[] = [];
-const DEMO = JSON.parse(readFileSync("/workspace/owner-clone/evals/demo-calls.json", "utf8")).calls as any[];
+const DEMO = JSON.parse(readFileSync(join(ROOT, "evals/demo-calls.json"), "utf8")).calls as any[];
 const demoCall = (id: string) => DEMO.find((c) => c.id === id)!;
 // Caller lines come from evals/demo-calls.json (ids d01..): CALLER_WAV_DIR=<dir> swaps in recorded human WAVs (<id>.wav).
 async function spokenCall(opts: { name: string; call: any; captions: [number, string, string][]; after?: string; env?: Record<string, string> }) {
   const wav = join(OUT, `call-${opts.name}.wav`), t0 = Date.now();
   const scen = join(OUT, `scenario-${opts.name}.json`);
   writeFileSync(scen, JSON.stringify({ lines: opts.call.lines.map((l: any) => ({ voice: opts.call.voice, ...l })) }));
-  const caller = spawn("node", ["scripts/livekit-voice-call.ts"], { cwd: "/workspace/owner-clone",
+  const caller = spawn("node", ["scripts/livekit-voice-call.ts"], { cwd: ROOT,
     env: { ...process.env, LOCAL_SPEECH_URL: "http://localhost:8000/v1", CALL_WAV: wav, CALLER_VOICE: opts.call.voice, SCENARIO: scen,
-      NOISE: opts.call.noise ?? "none", SNR_DB: String(opts.call.snrDb ?? 99), NOISE_DIR: "/workspace/owner-clone/noise-cache", ...opts.env } });
+      NOISE: opts.call.noise ?? "none", SNR_DB: String(opts.call.snrDb ?? 99), NOISE_DIR: join(ROOT, "noise-cache"), ...opts.env } });
   let out = ""; caller.stdout.on("data", (d) => (out += d)); caller.stderr.on("data", () => {});
   let finished = false; const done = new Promise((r) => caller.on("exit", () => { finished = true; r(0); }));
   for (const [at, id, text] of opts.captions) {
@@ -137,8 +141,8 @@ if (process.env.GEMINI_SEGMENT !== "off") {
 async function ensureOllama() {
   const up = () => fetch("http://127.0.0.1:11434/api/tags").then((r) => r.ok).catch(() => false);
   if (await up()) return;
-  const bin = process.env.OLLAMA_BIN ?? "/workspace/owner-clone-tools/ollama/bin/ollama";
-  const child = spawn(bin, ["serve"], { detached: true, stdio: "ignore", env: { ...process.env, OLLAMA_HOST: "127.0.0.1:11434", OLLAMA_MODELS: process.env.OLLAMA_MODELS ?? "/workspace/owner-clone-tools/models" } });
+  const bin = process.env.OLLAMA_BIN ?? join(TOOLS, "ollama/bin/ollama");
+  const child = spawn(bin, ["serve"], { detached: true, stdio: "ignore", env: { ...process.env, OLLAMA_HOST: "127.0.0.1:11434", OLLAMA_MODELS: process.env.OLLAMA_MODELS ?? join(TOOLS, "models") } });
   child.on("error", (e) => console.error("ollama spawn failed", e));
   child.unref();
   for (let i = 0; i < 80 && !(await up()); i++) await sleep(250);
@@ -186,7 +190,7 @@ await js("window.__hideTimer()");
 
 // Hard voice evals (noise, barge-in, mind changes, accents) from reports/hard-evals-<path>.json, if present.
 const hardRows = () => {
-  const f = (p: string) => { try { return JSON.parse(readFileSync(`/workspace/owner-clone/reports/hard-evals-${p}.json`, "utf8")).rows as any[]; } catch { return null; } };
+  const f = (p: string) => { try { return JSON.parse(readFileSync(join(ROOT, "reports", `hard-evals-${p}.json`), "utf8")).rows as any[]; } catch { return null; } };
   const pct = (a: number[], q: number) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(q * s.length))] : 0; };
   const line = (label: string, rows: any[] | null) => {
     if (!rows) return "";
@@ -197,7 +201,7 @@ const hardRows = () => {
   return body ? `<table style="border-collapse:collapse;font-size:24px;margin-top:18px" cellpadding=7>${body}</table>` : "";
 };
 // 6. Evals, before and after
-const ev = (tag: string) => JSON.parse(readFileSync(`/workspace/owner-clone/reports/eval-${tag}.json`, "utf8")).summary;
+const ev = (tag: string) => JSON.parse(readFileSync(join(ROOT, "reports", `eval-${tag}.json`), "utf8")).summary;
 const ms = (x: number) => (x >= 1000 ? (x / 1000).toFixed(1) + " s" : x.toFixed(1) + " ms");
 const row = (label: string, s: any) => `<tr><td>${label}</td><td><b>${s.passed}/${s.scenarios}</b></td><td>${s.orderCorrect}/${s.scenarios}</td><td>${s.toolCorrect}/${s.scenarios}</td><td>${ms(s.latencyMs.total.p50)} / ${ms(s.latencyMs.total.p95)}</td></tr>`;
 const [b, a, off, on, l] = [ev("before-qwen2.5-3b"), ev("after-qwen2.5-3b"), ev("model-fallback-off-qwen2.5-3b"), ev("model-fallback-on-qwen2.5-3b"), ev("local")];
@@ -209,15 +213,15 @@ await sleep(6000);
 
 // 7. Cost, line by line
 await go(APP + "/"); await into("cost");
-await cap("Cost, line by line, from public list prices (sources linked). Things Open Line doesn't offer (app, marketing, support, POS hardware) are excluded from both sides.");
+await cap("Unit economics from public list prices (sources linked). Self-hosted local speech is $0 per call minute; Gemini Live is $0.023.");
 await sleep(4500);
 await js("document.getElementById('cost').querySelectorAll('table')[1].scrollIntoView({block:'center'})");
-await cap("At 1,000 AI phone minutes a month. Payments sit outside the totals (assumption: 3 min and $35 per order).");
+await cap("At 1,000 AI phone minutes a month, plus hosting. Payments sit outside the totals (assumption: 3 min and $35 per order).");
 await sleep(4000);
 
 // 8. End
-await go(card("Open Line", `<p>github.com/anothermoth/open-line</p><p style="color:#9aa">Evals, latency traces, and cost model are in the repo. Unverified items are marked in the README.</p>`));
-await cap("Not affiliated with Owner.com or Hearth Pizzeria. Prices are public list prices fetched Dec 3–4, 2026; estimates, not quotes.");
+await go(card("Open Line", `<p>github.com/anothermoth/open-line</p><p style="color:#9aa">Evals, latency traces, and unit economics are in the repo. Unverified items are marked in the README.</p>`));
+await cap("Demo only. Fictional Ember & Elm sample data; not affiliated with Hearth Pizzeria. Prices are public list prices fetched Dec 3–4, 2026; estimates, not quotes.");
 await sleep(3000);
 recording = false; await grab; chrome.kill();
 
@@ -228,7 +232,7 @@ writeFileSync(join(OUT, "frames.txt"), list);
 const outFile = join(OUT, "demo.mp4");
 const clipArgs = clips.flatMap((c) => ["--clip", `${c.file}:${c.startMs}`]);
 execFileSync("python3", ["scripts/audio-mix.py", "encode-demo", "--frames", join(OUT, "frames.txt"), ...clipArgs, "--out", outFile], { stdio: "inherit" });
-const qaOut = "/workspace/owner-clone/reports/audio-qa.md";
+const qaOut = join(ROOT, "reports/audio-qa.md");
 const stemName = (f: string) => f.includes("gemini") ? "gemini-es" : f.includes("fallback") ? "fallback" : "hard-call";
 const qaArgs = ["scripts/audio-qa.py", "--target", "-16", "--out", qaOut,
   ...clips.flatMap((c) => ["--stem", `${stemName(c.file)}=${c.file}`]),

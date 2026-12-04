@@ -10,9 +10,9 @@ export function createLocalSimVoice(): VoiceAdapter {
 }
 
 /**
- * LiveKit slot (the stack Owner's Voice AI posting lists). A LiveKit Agents worker would join each
- * call's room, stream STT text into handler.onUtterance, and speak the reply via TTS. Interface only
- * in phase 1; no LiveKit SDK is bundled so the image stays dependency-free.
+ * LiveKit slot. A LiveKit Agents worker joins each call's room, streams STT text into
+ * handler.onUtterance, and speaks the reply via TTS. Interface only in phase 1; no LiveKit SDK is
+ * bundled so the image stays dependency-free.
  */
 export function createLiveKitVoice(env: Record<string, string | undefined>): VoiceAdapter {
   requireEnv(env, ["LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"], "livekit voice");

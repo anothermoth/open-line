@@ -148,7 +148,7 @@ function floatToI16(x: Float32Array): Int16Array {
 
 
 const roomName = `voice-${Date.now()}`;
-await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, process.env.AGENT_NAME ?? "owner-clone");
+await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, process.env.AGENT_NAME ?? "open-line");
 const tok = new AccessToken(key, secret, { identity: me });
 tok.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
 const room = new Room();

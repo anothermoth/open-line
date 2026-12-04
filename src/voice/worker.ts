@@ -1,6 +1,6 @@
 // LiveKit Agents worker. Joins a dispatched room, opens a call on the core app over HTTP,
 // and runs a voice.AgentSession whose tools call the same tool layer as the local agent.
-//   OWNER_CLONE_URL=http://localhost:8787 LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey \
+//   OPEN_LINE_URL=http://localhost:8787 LIVEKIT_URL=ws://localhost:7880 LIVEKIT_API_KEY=devkey \
 //   LIVEKIT_API_SECRET=secret LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5:3b node src/voice/worker.ts dev
 // Without LIVEKIT_STT/LIVEKIT_TTS/LOCAL_SPEECH_URL the session runs text-only (lk.chat in, transcription out).
 // LOCAL_SPEECH_URL=http://localhost:8000/v1 uses voice-local/server.py: faster-whisper STT and Kokoro (or Piper) TTS, free and offline,
@@ -17,7 +17,8 @@ import { LocalSpeechTTS, localSpeechInfo } from "./local-tts.ts";
 import { systemPrompt } from "../local-agent.ts";
 import { toolSpecs } from "../tools.ts";
 
-const API = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
+import { coreUrl } from "../util.ts";
+const API = coreUrl();
 const post = (path: string, body: unknown) =>
   fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
@@ -132,5 +133,5 @@ export default defineAgent({
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: process.env.AGENT_NAME ?? "owner-clone" }));
+  cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: process.env.AGENT_NAME ?? "open-line" }));
 }

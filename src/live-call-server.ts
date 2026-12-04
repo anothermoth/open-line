@@ -15,13 +15,14 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { AccessToken, AgentDispatchClient } from "livekit-server-sdk";
 import { Room, RoomEvent, AudioSource, AudioFrame, AudioStream, LocalAudioTrack, TrackPublishOptions, TrackSource, TrackKind } from "@livekit/rtc-node";
 import { ROOT } from "./app.ts";
+import { coreUrl } from "./util.ts";
 
 const PORT = Number(process.env.PORT_LIVE ?? 8797);
 const CODE = process.env.LIVE_CALL_CODE ?? "";
 const LK = process.env.LIVEKIT_URL ?? "ws://127.0.0.1:7880";
 const KEY = process.env.LIVEKIT_API_KEY ?? "devkey", SECRET = process.env.LIVEKIT_API_SECRET ?? "secret";
 const AGENT = process.env.LIVE_AGENT_NAME ?? "open-line-gemini";
-const CORE = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
+const CORE = coreUrl();
 const DIR = process.env.LIVE_CALL_DIR ?? "/workspace/open-line-demo/live-calls";
 const OUT_SR = 48000;
 
