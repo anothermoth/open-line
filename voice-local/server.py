@@ -48,7 +48,8 @@ def voice(name):
     return voices[name]
 
 # Kokoro-82M (kokoro-onnx, CPU). One engine object for every voice; a lock keeps concurrent requests from fighting over the cores.
-KOKORO_PREFIXES = ("af_", "am_", "bf_", "bm_", "ef_", "em_")
+# English (US/UK) and Spanish voices, plus the French/Hindi/Italian/Portuguese voices used as accented English callers in the hard evals.
+KOKORO_PREFIXES = ("af_", "am_", "bf_", "bm_", "ef_", "em_", "ff_", "hf_", "hm_", "if_", "im_", "pf_", "pm_")
 kokoro = None
 kokoro_lock = threading.Lock()
 KOKORO_SR = 24000
@@ -125,6 +126,13 @@ def wav_to_16k(data):
     if sr != 16000: x = np.interp(np.arange(0, len(x), sr / 16000), np.arange(len(x)), x).astype(np.float32)
     # 150 ms of silence each side helps short utterances without adding a second of work for whisper
     pad = np.zeros(2400, np.float32)
+    global last_level
+    # Loudness of the louder half of the clip (the talker, not the gaps) before normalization: the near-field gate uses it.
+    fr = x[: len(x) // 320 * 320].reshape(-1, 320); e = np.sqrt((fr ** 2).mean(axis=1)) if len(fr) else np.zeros(1)
+    global last_floor
+    se = np.sort(e)
+    last_level = float(np.median(se[len(e) // 2:])) if len(e) else 0.0
+    last_floor = float(np.median(se[: max(1, len(e) // 5)])) if len(e) else 0.0  # quietest fifth: the noise between words
     return np.concatenate([pad, x * (0.5 / max(1e-3, float(np.abs(x).max()))), pad]).astype(np.float32)
 
 SENT = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÜÑ¿¡])")
@@ -136,6 +144,9 @@ def sentences(text):
 # (voice, text) -> pcm bytes. Fixed phrases (confirmations, "anything else") hit this after the first turn.
 cache: dict[tuple[str, str], bytes] = {}
 last_lang = "en"
+last_level = last_floor = 0.0
+ref_levels: dict[str, float] = {}
+GATE = float(os.environ.get("NEAR_FIELD_GATE", "0.35"))  # -9 dB
 CONFIRM_EN = "Yes, that's right. Yeah. No. That's all. Actually, make it a small."
 CONFIRM_ES = "Sí, correcto. Sí. No. Eso es todo. Mejor que sea pequeña."
 
@@ -193,6 +204,7 @@ class H(BaseHTTPRequestHandler):
             parts = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in msg.iter_parts()}
             prompt = (parts.get("prompt") or b"").decode() or None  # menu words bias recognition ("Margherita")
             audio = wav_to_16k(parts["file"])
+            level, noise_floor = last_level, last_floor
             t_dec = time.perf_counter()
             global last_lang
             lang = "en"
@@ -218,18 +230,38 @@ class H(BaseHTTPRequestHandler):
             short = len(audio) < 16000 * 2.5
             # tiny invents tails on one-word answers ("Yeah, fun"); base is ~60 ms more on a short clip.
             t_det = time.perf_counter()
-            model = whisper_base if lang == "es" or short else whisper_tiny
+            # Noisy line (the quiet half of the clip is within ~15 dB of the talker): tiny falls apart, base holds up better.
+            noisy = noise_floor > 0 and level / noise_floor < 5.6
+            model = whisper_base if lang == "es" or short or noisy else whisper_tiny
             # A per-language prompt with the short answers callers give at the read-back: whisper conditions on the
             # prompt's language and wording, so "Sí, correcto" stops coming back as "See you, correctal".
             # Menu words first, then the answers: whisper leans on the end of the prompt, and an all-Spanish prompt keeps it in Spanish.
             words = re.sub(r"^.*?(Menu|Menú):\s*", "", prompt or "")
             prompt = (f"Pedido de pizza. Menú: {words} " if lang == "es" else f"Pizza order. Menu: {words} ") * bool(words) + (CONFIRM_ES if lang == "es" else CONFIRM_EN)
-            segs, _ = model.transcribe(audio, language=lang, beam_size=5 if short else 1, temperature=0.0,
+            segs, _ = model.transcribe(audio, language=lang, beam_size=5 if short or noisy else 1, temperature=0.0,
                                          condition_on_previous_text=False, initial_prompt=prompt,
                                          vad_filter=False, without_timestamps=True)
-            text = " ".join(s.text.strip() for s in segs).strip()
-            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms (wav {1000*(t_dec-t):.0f}, lang {1000*(t_det-t_dec):.0f}) [{lang}] {len(audio)/16000:.1f}s: {text!r}\n")
-            return self._json(200, {"text": text, "language": lang})
+            segs_l = list(segs)
+            text = " ".join(s.text.strip() for s in segs_l).strip()
+            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms (lang {1000*(t_det-t_dec):.0f}, {'base' if model is whisper_base else 'tiny'}{', noisy' if noisy else ''}) [{lang}] {len(audio)/16000:.1f}s snr~{20*np.log10(max(level,1e-6)/max(noise_floor,1e-6)):.0f}dB: {text[:100]!r}\n")
+            # Near-field gate: speech much quieter than the caller (the next table, a radio) is somebody else, so it is not
+            # a turn. Reference = loudest recent clip that produced text; resets after 20 s of no requests (a new call).
+            # The worker puts the call in the URL (/v1/call/<room>/audio/transcriptions) so each call has its own reference.
+            m = re.search(r"/call/([^/]+)/audio/transcriptions$", self.path)
+            ck = m.group(1) if m else "default"
+            ref = ref_levels.get(ck, 0.0)
+            dropped, why = "", ""
+            words = text.lower().split()
+            if text and ref and level < ref * GATE: dropped, why = text, f"level {level:.4f} vs caller {ref:.4f}"
+            elif any(sg.no_speech_prob > 0.6 and sg.avg_logprob < -0.9 for sg in segs_l): dropped, why = text, "no speech"
+            # Whisper loops on noise ("use a camera to use a camera ...", "F W S S S ..."): not a caller turn.
+            elif any(sg.compression_ratio > 2.4 for sg in segs_l) or (len(words) > 8 and len(set(words)) < 0.35 * len(words)): dropped, why = text, "repetition"
+            if dropped: text = ""
+            elif not text.strip(".?! "): text = ""
+            if text: ref_levels[ck] = max(level, ref * 0.9)
+            if dropped: sys.stderr.write(f"[voice-local] gate: dropped {dropped[:80]!r} ({why})\n")
+            # `languages` is what the LiveKit OpenAI STT plugin reads; the turn detector needs it.
+            return self._json(200, {"text": text, "language": lang, "languages": [{"code": lang}]})
         if self.path.endswith("/audio/speech"):
             req = json.loads(body or b"{}")
             text = req.get("input", "") or ""

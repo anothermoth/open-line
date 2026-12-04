@@ -34,12 +34,22 @@ function soundtrackVoice(live: string, text = "") {
   }
   return HIGH[live] ?? live;
 }
-const lines = process.argv.slice(2);
+// Lines come from argv, or from SCENARIO=<file.json> {"lines":[{"id","text","voice?","speed?","bargeInMs?"}]} for the hard evals.
+//   voice: a Kokoro voice for this line (accents, other speakers); speed: >1 = a fast talker (ffmpeg atempo);
+//   bargeInMs: start this line that long after the agent starts its previous reply, talking over it.
+// CALLER_WAV_DIR=<dir>: a recorded <dir>/<id>.wav (any rate; see docs/caller-script.md) replaces the Kokoro line.
+// NOISE=restaurant|car|kitchen|<file.pcm> (48 kHz s16 mono loop, scripts/make-noise.py) + SNR_DB: a continuous noise bed under
+// everything the caller's phone sends, silence included, at that speech-to-noise ratio.
+type CallerLine = { id?: string; text: string; voice?: string; speed?: number; bargeInMs?: number };
+const scenario: { lines: CallerLine[] } | null = process.env.SCENARIO ? JSON.parse(readFileSync(process.env.SCENARIO, "utf8")) : null;
+const spec: CallerLine[] = scenario ? scenario.lines : process.argv.slice(2).map((text, i) => ({ id: `line-${i + 1}`, text }));
+const lines = spec.map((l) => l.text);
 const SR = 48000, me = "guest-15550100123";
 const timeline = new Float32Array(SR * 600);
 console.log("T0", Date.now());
 const t0 = performance.now(), at = () => Math.floor(((performance.now() - t0) / 1000) * SR);
-let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0;
+let end = 0, lastAgentAudio = 0, firstAgentAfter = Infinity, markEnd = 0, firstAnyAgent = 0;
+const loudTimes: number[] = [];
 
 // Everything is brought to 48 kHz with ffmpeg's swr resampler (windowed-sinc), not by sample-and-hold: the old nearest-sample
 // upsampling of 22.05 kHz speech added audible imaging/aliasing.
@@ -55,6 +65,46 @@ async function synth(text: string, voice = voiceName): Promise<Int16Array> {
   const rate = Number(r.headers.get("x-sample-rate") ?? 22050);
   const b = Buffer.from(await r.arrayBuffer());
   return to48k(new Int16Array(b.buffer, b.byteOffset, b.byteLength >> 1), rate);
+}
+function readWav48k(path: string): Int16Array {
+  const out = execFileSync("ffmpeg", ["-loglevel", "error", "-i", path, "-af", "aresample=48000", "-ac", "1", "-f", "s16le", "-ar", "48000", "-"], { maxBuffer: 1 << 28 });
+  return new Int16Array(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength));
+}
+function tempo(pcm: Int16Array, speed: number): Int16Array {
+  if (!speed || speed === 1) return pcm;
+  const out = execFileSync("ffmpeg", ["-loglevel", "error", "-f", "s16le", "-ar", "48000", "-ac", "1", "-i", "-", "-af", `atempo=${speed}`, "-f", "s16le", "-ar", "48000", "-ac", "1", "-"],
+    { input: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength), maxBuffer: 1 << 28 });
+  return new Int16Array(out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength));
+}
+const WAV_DIR = process.env.CALLER_WAV_DIR;
+const callerSource: string[] = [];
+/** One caller line at 48 kHz: the human recording if CALLER_WAV_DIR has <id>.wav, else Kokoro (line voice, speed). */
+async function callerLine(l: CallerLine, i: number, voice?: string): Promise<Int16Array> {
+  const wav = WAV_DIR && l.id ? `${WAV_DIR}/${l.id}.wav` : "";
+  if (wav && existsSync(wav)) { callerSource[i] = `recorded ${l.id}.wav`; return readWav48k(wav); }
+  const v = voice ?? l.voice ?? voiceName;
+  callerSource[i] = `kokoro ${v}${l.speed && l.speed !== 1 ? ` x${l.speed}` : ""}`;
+  return tempo(await synth(l.text, v), l.speed ?? 1);
+}
+const activeRms = (pcm: Int16Array) => { let a = 0, n = 0; for (const v of pcm) if (Math.abs(v) > 500) { a += (v / 32768) ** 2; n++; } return Math.sqrt(a / Math.max(1, n)); };
+let noise: Float32Array | null = null, noiseGain = 0, noisePos = 0;
+function loadNoise(speechRms: number) {
+  const n = process.env.NOISE; if (!n || n === "none") return;
+  const path = n.includes("/") ? n : `${process.env.NOISE_DIR ?? "noise-cache"}/${n}.pcm`;
+  const b = readFileSync(path); const i16 = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+  noise = Float32Array.from(i16, (v) => v / 32768);
+  let acc = 0; for (const v of noise) acc += v * v; const nRms = Math.sqrt(acc / noise.length);
+  const snr = Number(process.env.SNR_DB ?? 10);
+  noiseGain = speechRms / nRms / 10 ** (snr / 20);
+  console.log(`noise ${n} at ${snr} dB SNR (speech active RMS ${speechRms.toFixed(3)}, noise RMS after gain ${(nRms * noiseGain).toFixed(3)})`);
+}
+/** The phone's mic: speech (or silence) plus the noise bed, sample-aligned to the call clock. */
+function withNoise(part: Int16Array): Int16Array {
+  if (!noise) return part;
+  const o = new Int16Array(part.length);
+  for (let i = 0; i < part.length; i++) { o[i] = Math.max(-32768, Math.min(32767, Math.round(part[i] + noise[(noisePos + i) % noise.length] * noiseGain * 32767))); }
+  noisePos = (noisePos + part.length) % noise.length;
+  return o;
 }
 function mix(pcm: Int16Array, start: number) {
   for (let i = 0; i < pcm.length && start + i < timeline.length; i++) timeline[start + i] += pcm[i] / 32768;
@@ -79,7 +129,16 @@ room.on(RoomEvent.TrackSubscribed, async (track) => {
     let loud = false;
     for (let i = 0; i < frame.data.length; i++) if (Math.abs(frame.data[i]) > 600) { loud = true; break; }
     if (RAW_AGENT) mixAgent(frame.data, start);
-    if (loud) { lastAgentAudio = performance.now(); if (markEnd && firstAgentAfter === Infinity) firstAgentAfter = performance.now(); }
+    if (loud) {
+      const now = performance.now();
+      // Reply onset: the first loud frame after the caller finished that follows >=400 ms of agent quiet. An agent still
+      // finishing its previous sentence (not interrupted by a barge-in) is not counted as a fast reply.
+      const onset = now - lastAgentAudio > 400;
+      loudTimes.push(now);
+      lastAgentAudio = now;
+      if (markEnd && firstAgentAfter === Infinity && onset) firstAgentAfter = now;
+      if (!firstAnyAgent) firstAnyAgent = now;
+    }
   }
 });
 await room.connect(url, await tok.toJwt(), { autoSubscribe: true, dynacast: false });
@@ -93,31 +152,50 @@ async function speak(pcm: Int16Array) {
   mix(pcm, at());
   for (let i = 0; i < pcm.length; i += chunk) {
     const part = new Int16Array(chunk); part.set(pcm.subarray(i, i + chunk));
-    await source.captureFrame(new AudioFrame(part, SR, 1, chunk));
+    await source.captureFrame(new AudioFrame(withNoise(part), SR, 1, chunk));
   }
 }
-const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), SR, 1, chunk)); };
+const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(withNoise(new Int16Array(chunk)), SR, 1, chunk)); };
 const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
 
 // Synthesize every line up front so the caller track keeps streaming (as a phone does) instead of going quiet mid-call.
-const pcms = await Promise.all(lines.map((l) => synth(l)));
+const pcms = await Promise.all(spec.map((l, i) => callerLine(l, i)));
+loadNoise(pcms.reduce((a, p) => a + activeRms(p), 0) / Math.max(1, pcms.length));
 await silence(1500); // the worker doesn't speak first: the caller starts after a beat
-const results: { line: string; v2vMs: number | null; callerStartMs: number; agentStartMs: number | null }[] = [];
+const results: { line: string; v2vMs: number | null; callerStartMs: number; agentStartMs: number | null; bargeIn?: any; source?: string }[] = [];
 for (const [li, line] of lines.entries()) {
   const pcm = pcms[li];
+  const callerStart = performance.now();
   firstAgentAfter = Infinity; markEnd = 0;
-  const callerStartMs = Math.round(performance.now() - t0);
+  const callerStartMs = Math.round(callerStart - t0);
   await speak(pcm);
   // captureFrame resolves when a frame is queued (the source buffers up to 1 s), not when it is sent. The old
   // measurement started the clock there; it is kept as v2vQueuedMs for comparison. The clock now starts after playout.
   const queuedEnd = performance.now();
   await source.waitForPlayout();
   markEnd = performance.now();
-  await quietFor(Number(process.env.QUIET_MS ?? 1500), Number(process.env.REPLY_TIMEOUT_MS ?? 90000)); // the caller waits this long after the agent goes quiet
+  const next = spec[li + 1];
+  if (next?.bargeInMs != null) {
+    // The next line talks over this reply: wait for the reply to start, then bargeInMs more, and go.
+    const s0 = performance.now();
+    while (firstAgentAfter === Infinity && performance.now() - s0 < Number(process.env.REPLY_TIMEOUT_MS ?? 90000)) await silence(20);
+    await silence(next.bargeInMs);
+  } else await quietFor(Number(process.env.QUIET_MS ?? 1500), Number(process.env.REPLY_TIMEOUT_MS ?? 90000)); // the caller waits this long after the agent goes quiet
   const v2v = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - markEnd);
   const v2vQueued = firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - queuedEnd);
-  results.push({ line, v2vMs: v2v, v2vQueuedMs: v2vQueued, callerStartMs, agentStartMs: firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - t0) } as any);
-  console.log(`caller: ${line}   [voice-to-voice ${v2v ?? "no reply"} ms; old queued-clock method ${v2vQueued ?? "-"} ms]`);
+  let bargeIn: any;
+  if (spec[li].bargeInMs != null) {
+    // Did the agent stop talking when the caller cut in? Time from the caller starting to the agent's last loud frame
+    // before a 400 ms gap (null = it kept talking for 3 s+ over the caller).
+    const after = loudTimes.filter((t) => t >= callerStart);
+    let stop: number | null = null, prev = callerStart;
+    for (const t of after) { if (t - prev > 400) { stop = prev; break; } prev = t; }
+    if (stop == null && performance.now() - prev > 400) stop = prev;
+    const ms = stop == null ? null : Math.round(stop - callerStart);
+    bargeIn = { agentStoppedAfterMs: ms, yielded: ms != null && ms < 1500 };
+  }
+  results.push({ line, v2vMs: v2v, v2vQueuedMs: v2vQueued, callerStartMs, agentStartMs: firstAgentAfter === Infinity ? null : Math.round(firstAgentAfter - t0), ...(bargeIn ? { bargeIn } : {}), source: callerSource[li] } as any);
+  console.log(`caller: ${line}   [${callerSource[li]}; voice-to-voice ${v2v ?? "no reply"} ms; old queued-clock method ${v2vQueued ?? "-"} ms${bargeIn ? `; barge-in: agent stopped after ${bargeIn.agentStoppedAfterMs ?? "never"} ms` : ""}]`);
 }
 await silence(500);
 for (const s of said) console.log("  " + s);
@@ -127,8 +205,9 @@ timeline.fill(0); end = 0;
 const agents = said.filter((s) => s.startsWith("agent: ")).map((s) => s.slice(7)).filter((x, i, a) => x !== a[i - 1]);
 const cues: { who: string; text: string; startMs: number; voice: string }[] = [];
 for (let i = 0; i < results.length; i++) {
-  const cv = soundtrackVoice(voiceName, results[i].line);
-  const cPcm = await synth(results[i].line, cv);
+  const recorded = callerSource[i]?.startsWith("recorded");
+  const cv = recorded ? callerSource[i] : soundtrackVoice(spec[i].voice ?? voiceName, results[i].line);
+  const cPcm = recorded || process.env.TTS_ENGINE !== "piper" ? pcms[i] : await callerLine(spec[i], i, cv);
   mix(cPcm, Math.floor((results[i].callerStartMs / 1000) * SR));
   cues.push({ who: "guest", text: results[i].line, startMs: results[i].callerStartMs, voice: cv });
   if (RAW_AGENT) continue;
@@ -167,9 +246,10 @@ if (RAW_AGENT) {
   }
   console.log(`agent audio source: ${agentSource}`);
 }
+if (noise) { for (let i = 0; i < end; i++) timeline[i] += noise[i % noise.length] * noiseGain; } // the bed, as the agent heard it
 if (process.env.CALL_WAV) {
   const cuePath = process.env.CALL_WAV.replace(/\.wav$/, ".cues.json");
-  writeFileSync(cuePath, JSON.stringify({ results, cues, agents, agentSource }, null, 2));
+  writeFileSync(cuePath, JSON.stringify({ results, cues, agents, agentSource, noise: process.env.NOISE ?? "none", snrDb: noise ? Number(process.env.SNR_DB ?? 10) : null }, null, 2));
   const pcm = Buffer.alloc(end * 2);
   for (let i = 0; i < end; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(timeline[i] * 32767))), i * 2);
   const h = Buffer.alloc(44);

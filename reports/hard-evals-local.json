@@ -1,0 +1,84 @@
+{
+  "path": "local",
+  "ranAt": "2026-12-04T18:41:07.452Z",
+  "rows": [
+    {
+      "id": "h02-noise-mind-change",
+      "title": "Restaurant chatter at 15 dB, caller swaps the dish",
+      "noise": "restaurant",
+      "snrDb": 15,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796409555930",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch"
+      ],
+      "expected": "margherita|1|16-inch",
+      "v2vMs": [
+        3757,
+        1157,
+        1287,
+        937
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, can I get a large hot honey pepperoni?",
+        "agent: Sure, a large Hot Honey Pepperoni. Anything else?",
+        "guest: Let's see.",
+        "agent: Sorry, I didn't catch that. What can I get you?",
+        "guest: Actually, make that a Margherita instead.",
+        "agent: No problem, so a large Margherita. Anything else?",
+        "guest: That's it.",
+        "agent: So that's a large Margherita, twenty-one dollars. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-three, twenty-one dollars. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 52
+    },
+    {
+      "id": "h03-loud-restaurant",
+      "title": "Restaurant chatter at 5 dB",
+      "noise": "restaurant",
+      "snrDb": 5,
+      "voice": "af_bella",
+      "path": "local",
+      "room": "voice-1796409608017",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "wild-mushroom|1|12-inch",
+      "v2vMs": [
+        5386,
+        10916
+      ],
+      "noReply": 1,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, a small wild mushroom pizza. Please.",
+        "agent: Sure, a small Wild Mushroom. Anything else?",
+        "guest: So, that's all I can do. We should just get a skillet cookie.",
+        "agent: Sure, a Skillet Cookie. Anything else?",
+        "guest: That's all I can do.",
+        "agent: So that's a small Wild Mushroom and a Skillet Cookie, twenty-eight dollars. Sound right?",
+        "guest: That's all I can do. We should just be just going to eat it.",
+        "agent: So that's a small Wild Mushroom and a Skillet Cookie, twenty-eight dollars. Sound right?",
+        "guest: Let's go.",
+        "agent: Sorry, I didn't catch that. What can I get you?",
+        "guest: You can see that there's a lot of work going on in the video.",
+        "agent: Sorry, I didn't catch that. What can I get you?"
+      ],
+      "wallSec": 60
+    }
+  ]
+}

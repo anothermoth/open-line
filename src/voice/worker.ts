@@ -62,7 +62,7 @@ export default defineAgent({
     const speech = local ? {
       vad: ctx.proc.userData.vad as any,
       // Whisper is not streaming: the VAD cuts each utterance and the whole clip is transcribed. The prompt biases it to menu words.
-      stt: new openai.STT({ baseURL: local, apiKey: "none", model: "whisper-1", useRealtime: false, detectLanguage: true, prompt: `Pizza order. Pedido de pizza. Menu: ${names}.` } as any),
+      stt: new openai.STT({ baseURL: `${local}/call/${encodeURIComponent(ctx.room.name ?? "room")}`, apiKey: "none", model: "whisper-1", useRealtime: false, detectLanguage: true, prompt: `Pizza order. Pedido de pizza. Menu: ${names}.` } as any),
       // Local TTS (Kokoro-82M by default, Piper with `--tts piper` on the speech server). Chunks stream so playback
       // starts on the first bytes; TTS_VOICE overrides the server's per-language agent voice (e.g. af_bella).
       tts: new LocalSpeechTTS(local, env.TTS_VOICE ?? env.PIPER_VOICE ?? "auto", await localSpeechInfo(local)),
