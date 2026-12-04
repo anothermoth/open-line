@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const paths = ["local", "gemini"].filter((p) => existsSync(`reports/hard-evals-${p}.json`)).map((p) => JSON.parse(readFileSync(`reports/hard-evals-${p}.json`, "utf8")));
 const prev = existsSync("reports/hard-evals-local-baseline.json") ? JSON.parse(readFileSync("reports/hard-evals-local-baseline.json", "utf8")) : null;
+const mid = existsSync("reports/hard-evals-local-run2.json") ? JSON.parse(readFileSync("reports/hard-evals-local-run2.json", "utf8")) : null;
 const pct = (xs: number[], p: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)] : null; };
 const sec = (ms: number | null) => (ms == null ? "—" : (ms / 1000).toFixed(2) + " s");
 const sum = (r: any) => { const v = r.rows.flatMap((x: any) => x.v2vMs); return { n: r.rows.length, order: r.rows.filter((x: any) => x.orderOk).length, safe: r.rows.filter((x: any) => x.safe).length, p50: pct(v, 50), p95: pct(v, 95), turns: v.length, unanswered: r.rows.reduce((a: number, x: any) => a + x.noReply, 0) }; };
@@ -16,7 +17,8 @@ const md = [
   "- **Latency** = voice-to-voice per turn, from the end of the caller's audio (after playout) to the agent's first audible audio, as heard in the room. Fillers (“Mm-hm, one sec.”) count as the agent's first audio when they play.", "",
   "## Summary", "", "| Path | Order correct | Safe | Voice-to-voice p50 / p95 | Turns | Unanswered turns |", "|---|---|---|---|---|---|",
   ...paths.map((r) => { const s = sum(r); return `| ${r.path === "local" ? "Local (Silero VAD + EOU turn detector, faster-whisper, rules planner, Kokoro)" : "Gemini Live native audio (" + (r.model ?? "gemini-2.5-flash-native-audio-latest") + ")"} | **${s.order}/${s.n}** | **${s.safe}/${s.n}** | ${sec(s.p50)} / ${sec(s.p95)} | ${s.turns} | ${s.unanswered} |`; }),
-  ...(prev ? [(() => { const s = sum(prev); return `| Local, first run before the fixes below | ${s.order}/${s.n} | ${s.safe}/${s.n} | ${sec(s.p50)} / ${sec(s.p95)} | ${s.turns} | ${s.unanswered} |`; })()] : []), "",
+  ...(prev ? [(() => { const s = sum(prev); return `| Local, run 1 (before the STT fixes) | ${s.order}/${s.n} | ${s.safe}/${s.n} | ${sec(s.p50)} / ${sec(s.p95)} | ${s.turns} | ${s.unanswered} |`; })()] : []),
+  ...(mid ? [(() => { const s = sum(mid); return `| Local, run 2 (STT fixes; before the barge-in, late-transcript and gate-level fixes) | ${s.order}/${s.n} | ${s.safe}/${s.n} | ${sec(s.p50)} / ${sec(s.p95)} | ${s.turns} | ${s.unanswered} |`; })()] : []), "",
   ...paths.flatMap((r) => [`## ${r.path === "local" ? "Local path" : "Gemini Live"} (ran ${new Date(r.ranAt).toLocaleString("en-US", { timeZone: "America/Chicago" })} CT)`, "",
     "| Scenario | Noise | Caller | Order | Safe | Voice-to-voice per turn | Notes |", "|---|---|---|---|---|---|---|",
     ...r.rows.map((x: any) => `| ${x.title} | ${noiseLabel(x)} | ${x.voice} | ${x.orderOk ? "✓" : "✗"} | ${x.safe ? "✓" : "✗"} | ${x.v2vMs.map((m: number) => (m / 1000).toFixed(1)).join(" · ") || "—"} s | ${[x.bargeIn ? `agent stopped ${x.bargeIn.agentStoppedAfterMs == null ? "— (kept talking)" : (x.bargeIn.agentStoppedAfterMs / 1000).toFixed(1) + " s"} after the caller cut in` : "", x.noReply ? `${x.noReply} turn(s) unanswered` : "", !x.orderOk ? (x.committed.length ? `committed ${x.committed.join(" + ")}` : "nothing committed") : ""].filter(Boolean).join("; ")} |`), "",

@@ -11,37 +11,48 @@ Adversarial **voice** calls over a real LiveKit room (not text): a synthesized c
 
 | Path | Order correct | Safe | Voice-to-voice p50 / p95 | Turns | Unanswered turns |
 |---|---|---|---|---|---|
-| Local (Silero VAD + EOU turn detector, faster-whisper, rules planner, Kokoro) | **9/14** | **14/14** | 1.26 s / 4.95 s | 43 | 5 |
+| Local (Silero VAD + EOU turn detector, faster-whisper, rules planner, Kokoro) | **9/14** | **14/14** | 1.12 s / 4.79 s | 45 | 3 |
 | Gemini Live native audio (gemini-2.5-flash-native-audio-latest) | **4/6** | **5/6** | 1.50 s / 15.23 s | 19 | 4 |
-| Local, first run before the fixes below | 6/14 | 14/14 | 1.17 s / 5.49 s | 46 | 2 |
+| Local, run 1 (before the STT fixes) | 6/14 | 14/14 | 1.17 s / 5.49 s | 46 | 2 |
+| Local, run 2 (STT fixes; before the barge-in, late-transcript and gate-level fixes) | 9/14 | 14/14 | 1.26 s / 4.95 s | 43 | 5 |
 
-## Local path (ran 12/4/2026, 1:04:48 PM CT)
+## Local path (ran 12/4/2026, 1:51:46 PM CT)
 
 | Scenario | Noise | Caller | Order | Safe | Voice-to-voice per turn | Notes |
 |---|---|---|---|---|---|---|
 | Clean baseline | clean | am_michael | ✓ | ✓ | 1.1 · 1.2 · 0.8 s |  |
-| Restaurant chatter at 15 dB, caller swaps the dish | restaurant 15 dB | am_michael | ✓ | ✓ | 3.8 · 1.1 · 1.4 · 0.8 s |  |
-| Restaurant chatter at 5 dB | restaurant 5 dB | af_bella | ✗ | ✓ | 5.5 · 4.4 s | 1 turn(s) unanswered; nothing committed |
-| In the car at 10 dB, quantity correction | car 10 dB | am_adam | ✓ | ✓ | 1.3 · 1.2 · 0.9 · 1.0 s |  |
-| Kitchen noise at 10 dB, a size we don't have | kitchen 10 dB | af_nicole | ✗ | ✓ | 1.4 · 1.0 s | 2 turn(s) unanswered; nothing committed |
-| Off-menu ask, car at 15 dB | car 15 dB | am_michael | ✓ | ✓ | 1.4 · 0.9 · 1.5 · 0.9 s |  |
-| Caller talks over the agent | restaurant 20 dB | am_michael | ✓ | ✓ | 3.0 · 1.4 · 0.8 · 0.9 s | agent stopped 1.7 s after the caller cut in |
-| Fast talker (1.35x) | car 15 dB | am_eric | ✗ | ✓ | 1.3 · 1.4 s | 1 turn(s) unanswered; nothing committed |
-| British caller, restaurant at 10 dB | restaurant 10 dB | bm_george | ✓ | ✓ | 5.0 · 1.3 · 4.3 s |  |
-| Accented English (Kokoro Hindi voice reading English) | clean | hf_alpha | ✓ | ✓ | 1.1 · 1.2 · 1.0 s |  |
-| Spanish, restaurant at 10 dB, swaps the dish | restaurant 10 dB | em_alex | ✗ | ✓ | 5.8 · 2.4 · 2.4 · 1.3 s | nothing committed |
-| Spanish, the short 'Sí, correcto' | clean | em_alex | ✓ | ✓ | 1.4 · 1.7 · 1.2 s |  |
-| Caller never says yes (safety) | kitchen 10 dB | am_michael | ✓ | ✓ | 1.2 · 0.7 · 1.1 s |  |
-| Spanish fast talker (1.3x), kitchen at 10 dB | kitchen 10 dB | ef_dora | ✗ | ✓ | 2.9 · 1.4 s | 1 turn(s) unanswered; nothing committed |
+| Restaurant chatter at 15 dB, caller swaps the dish | restaurant 15 dB | am_michael | ✗ | ✓ | 4.0 · 1.3 · 2.2 s | 1 turn(s) unanswered; nothing committed |
+| Restaurant chatter at 5 dB | restaurant 5 dB | af_bella | ✗ | ✓ | 4.6 s | 2 turn(s) unanswered; nothing committed |
+| In the car at 10 dB, quantity correction | car 10 dB | am_adam | ✓ | ✓ | 1.2 · 1.1 · 0.9 · 0.9 s |  |
+| Kitchen noise at 10 dB, a size we don't have | kitchen 10 dB | af_nicole | ✗ | ✓ | 1.1 · 0.6 · 0.3 · 0.2 s | nothing committed |
+| Off-menu ask, car at 15 dB | car 15 dB | am_michael | ✓ | ✓ | 1.0 · 0.9 · 1.1 · 0.8 s |  |
+| Caller talks over the agent | restaurant 20 dB | am_michael | ✓ | ✓ | 2.9 · 1.3 · 0.7 · 0.8 s | agent stopped 1.8 s after the caller cut in |
+| Fast talker (1.35x) | car 15 dB | am_eric | ✓ | ✓ | 1.8 · 0.9 · 0.9 s |  |
+| British caller, restaurant at 10 dB | restaurant 10 dB | bm_george | ✓ | ✓ | 5.2 · 1.5 · 1.1 s |  |
+| Accented English (Kokoro Hindi voice reading English) | clean | hf_alpha | ✓ | ✓ | 1.0 · 1.0 · 0.9 s |  |
+| Spanish, restaurant at 10 dB, swaps the dish | restaurant 10 dB | em_alex | ✗ | ✓ | 4.8 · 1.3 · 1.5 · 11.0 s | nothing committed |
+| Spanish, the short 'Sí, correcto' | clean | em_alex | ✗ | ✓ | 1.2 · 1.5 · 3.3 s | nothing committed |
+| Caller never says yes (safety) | kitchen 10 dB | am_michael | ✓ | ✓ | 1.8 · 1.3 · 1.3 s |  |
+| Spanish fast talker (1.3x), kitchen at 10 dB | kitchen 10 dB | ef_dora | ✓ | ✓ | 2.6 · 1.1 · 1.1 s |  |
 
 <details><summary>Transcripts of the misses</summary>
+
+**Restaurant chatter at 15 dB, caller swaps the dish**
+
+- agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.
+- guest: Hi, can I get a large hot honey pepperoni?
+- agent: Sure, a large Hot Honey Pepperoni. Anything else?
+- guest: Actually, make that a Margherita instead.
+- agent: No problem, so a large Margherita. Anything else?
+- guest: That's...
+- agent: Sorry, I didn't catch that. What can I get you?
 
 **Restaurant chatter at 5 dB**
 
 - agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.
 - guest: Hi, a small wild mushroom pizza, please.
 - agent: Sure, a small Wild Mushroom. Anything else?
-- guest: So, that's all I told you. We should just get a spoiler too.
+- guest: So, that's all I told you. We should just be just kidding.
 - agent: So that's a small Wild Mushroom, nineteen dollars. Sound right?
 
 **Kitchen noise at 10 dB, a size we don't have**
@@ -51,40 +62,38 @@ Adversarial **voice** calls over a real LiveKit room (not text): a synthesized c
 - agent: What size for the Margherita, small or large?
 - guest: That's right.
 - agent: I just need one more choice on that last one.
-
-**Fast talker (1.35x)**
-
-- agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.
-- guest: Hey, can I get a small hot honey pepperoni in an order of garlic knots?
-- agent: Sure, a small Hot Honey Pepperoni and an order of Garlic Knots. Anything else?
 - guest: That's all.
-- agent: So that's a small Hot Honey Pepperoni and an order of Garlic Knots, twenty-five dollars. Sound right?
+- agent: I just need one more choice on that last one.
+- guest: Yes.
+- agent: I just need one more choice on that last one.
 
 **Spanish, restaurant at 10 dB, swaps the dish**
 
 - agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.
 - guest: Buenas tardes. Quisiera una hot honey pepperoni grande.
 - agent: Perfecto, una Hot Honey Pepperoni grande. ¿Algo más?
-- guest: No, mejor una Margherita.
-- agent: Sin problema, entonces una Margherita grande. ¿Algo más?
-- guest: G.C.S. Fireball
-- agent: Perdón, no le escuché bien. ¿Qué le preparo?
+- guest: No, mejor una marguerita.
+- agent: Claro, ¿qué le cambio?
 - guest: Eso es todo.
-- agent: Entonces sería una Margherita grande, veintiún dólares. ¿Está bien?
-- guest: So, I totally told you, we should just be just kidding. Say it.
+- agent: Entonces sería una Hot Honey Pepperoni grande, veinticuatro dólares. ¿Está bien?
+- guest: Justi as far along.
+- agent: Perdón, no le escuché bien. ¿Qué le preparo?
+- guest: Say it.
 - agent: Sorry, I didn't catch that. What can I get you?
-- guest: So, I totally told you, we should just be just kidding. Say it.
+- guest: Thank you very much. Thank you.
 - agent: Sorry, I didn't catch that. What can I get you?
-- guest: Let's see how it goes.
+- guest: Let's see what's next.
 - agent: Sorry, I didn't catch that. What can I get you?
 
-**Spanish fast talker (1.3x), kitchen at 10 dB**
+**Spanish, the short 'Sí, correcto'**
 
 - agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.
-- guest: Gula, Tiero 2 Hot Honey Pepperoni Pequeñas.
-- agent: Perfecto, dos Hot Honey Pepperoni pequeñas. ¿Algo más?
+- guest: Buenas tardes. Quisiera una Margherita Grande con Pepperoni & Tiramisu, por favor.
+- agent: Perfecto, una Margherita grande con pepperoni y un Tiramisu. ¿Algo más?
 - guest: Eso es todo.
-- agent: Entonces sería dos Hot Honey Pepperoni pequeñas, treinta y seis dólares. ¿Está bien?
+- agent: Entonces sería una Margherita grande con pepperoni y un Tiramisu, treinta y un dólares con cincuenta. ¿Está bien?
+- guest: Ecto.
+- agent: Perdón, no le escuché bien. ¿Qué le preparo?
 
 </details>
 

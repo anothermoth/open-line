@@ -7,10 +7,10 @@
     "n": 14,
     "order": 9,
     "safe": 14,
-    "p50": 1262,
-    "p95": 4951,
-    "turns": 43,
-    "unanswered": 5
+    "p50": 1122,
+    "p95": 4793,
+    "turns": 45,
+    "unanswered": 3
   },
   "gemini": {
     "n": 6,

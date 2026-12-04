@@ -28,7 +28,7 @@
 <footer>
   <button id="btn">📞 Call {{NAME}}</button>
   <div id="meter"><i></i></div>
-  <div class="note">You'll talk to an AI phone agent. The call is recorded for testing.</div>
+  <div class="note">You'll talk to an AI phone agent. The call is recorded for testing. Headphones work best.</div>
 </footer>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -49,10 +49,12 @@ const WORKLET = `class Mic extends AudioWorkletProcessor {
 registerProcessor("mic", Mic);`;
 
 async function call() {
+  // Create and resume the audio context inside the tap itself (iOS Safari only unlocks audio during the user gesture).
+  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+  const resumed = ctx.resume();
   status("Asking for the microphone…");
   stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-  ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
-  await ctx.resume();
+  await resumed;
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" })));
   const src = ctx.createMediaStreamSource(stream);
   node = new AudioWorkletNode(ctx, "mic");

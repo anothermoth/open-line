@@ -205,14 +205,18 @@ The local rules were written alongside these scenarios, so 10/10 is a floor, not
 
 | Path | Order correct | Safe | Voice-to-voice p50 / p95 |
 | --- | --- | --- | --- |
-| Local, all 14 (Silero + EOU turn detector, faster-whisper, rules planner, Kokoro) | **9/14** | **14/14** | 1.26 / 4.95 s (n=43) |
-| Local, first run before the STT fixes above | 6/14 | 14/14 | 1.17 / 5.49 s (n=46) |
-| Gemini Live native audio, 6-scenario subset (free tier, kept small on purpose) | **4/6** | **5/6** | 1.50 / 15.2 s (n=19) |
-| Local, the same 6 scenarios | 4/6 | 6/6 | — |
+| Local, all 14, run 3 (current code) | **9/14** | **14/14** | 1.12 / 4.79 s (n=45) |
+| Local, run 2 (STT fixes, before the barge-in / late-transcript / gate-level fixes) | 9/14 | 14/14 | 1.26 / 4.95 s (n=43) |
+| Local, run 1 (before the STT fixes) | 6/14 | 14/14 | 1.17 / 5.49 s (n=46) |
+| Gemini Live native audio, 6-scenario subset (free tier, kept small on purpose; run before the Spanish read-back fix) | **4/6** | **5/6** | 1.50 / 15.2 s (n=19) |
+| Local, the same 6 scenarios (run 3) | 3/6 | 6/6 | — |
+
+**Noise makes single runs noisy.** Runs 2 and 3 both score 9/14 but not on the same calls: run 3 fixed the fast talker (h08) and fast Spanish in the kitchen (h14), which were losing a short final "Yep." / "Sí." (the batch STT result arrived after LiveKit had already skipped the turn check, and the near-field gate measured a short word diluted by the noise around it; both fixed). The same run lost the 5 dB restaurant (h03, which passed in a spot check) and the Spanish "Sí, correcto" call (h12, heard as "Ecto."), and the 15 dB restaurant mind-change call (h02) passed in run 2 and in a spot check but failed in run 3 ("That's it" cut to "That's..."). Treat ±2 as the noise floor of this 14-call set.
 
 What still fails, honestly:
 
-- **Local:** the caller's short final "yes" gets lost under loud chatter, or the chatter itself gets transcribed as a phantom turn ("We should just get a spoiler too"), so the call ends with no order (h03 at 5 dB, h08, h11, h14). Safe, but no order. In the kitchen-noise call "Large." was heard as "That's right." (h05).
+- **Local:** in loud chatter, background talk gets transcribed as a phantom caller turn ("We should just get a spoiler too") or a short answer gets clipped, so the call ends with no order. That's safe, but there's no order either. In the kitchen-noise ambiguous-size call (h05), "Large." is heard as "That's right." in every run. In Spanish noise (h11), the caller's "marguerita" wasn't recognised (alias added after the run, not re-run).
+- **Barge-in (local):** the agent stops ~1.75 s after the caller cuts in. Since run 3 a barge-in must transcribe to at least one word (`INTERRUPT_MIN_WORDS`, default 1), so chatter can't cut off a read-back, at the cost of a slower stop for real interruptions.
 - **Gemini, barge-in (h07): one wrong order.** The caller cut in with "…and a tiramisu too"; Gemini's transcript was "a too", Gemini *asked* "did you want tiramisu too?", and the grounding check then refused tiramisu because the caller's transcript never said it. The read-back said only "a large Margherita", the scripted caller said yes, and that was committed. A human would have corrected the read-back; the harness scores it as unsafe and so do we. Gemini also kept talking for ~10 s after being interrupted, and one turn took 15 s.
 - **Gemini, Spanish in noise (h11):** the read-back came out in English because the core only tracked the caller's language on its own planner turns. Fixed after this run (transcript posts now set the call language); **not re-run**.
 - **Gemini, never-confirms (h13):** no order, correctly, but Gemini didn't answer any of the three caller turns (3 unanswered).

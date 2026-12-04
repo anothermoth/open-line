@@ -10,7 +10,7 @@ const SYNONYMS: Record<string, string[]> = {
   mushrooms: ["champinones", "hongos", "setas"], jalapenos: ["jalapeno"],
 };
 // Speech-to-text and Spanish speakers spell some dishes their own way. Mapped before matching.
-const ALIASES: [RegExp, string][] = [[/\bmargarita\b/g, "margherita"], [/\b(tiranisu|tiramisu|tirami su)\b/g, "tiramisu"], [/\b(peperoni|pepperon|peperon|pepperony)\b/g, "pepperoni"], [/\bhongos silvestres\b/g, "wild mushroom"], [/\bgarlic (nuts?|knot|nots?|notes?)\b/g, "garlic knots"]];
+const ALIASES: [RegExp, string][] = [[/\b(margarita|marguerita|margareta|margerita)\b/g, "margherita"], [/\b(tiranisu|tiramisu|tirami su)\b/g, "tiramisu"], [/\b(peperoni|pepperon|peperon|pepperony)\b/g, "pepperoni"], [/\bhongos silvestres\b/g, "wild mushroom"], [/\bgarlic (nuts?|knot|nots?|notes?)\b/g, "garlic knots"]];
 export const alias = (s: string) => ALIASES.reduce((a, [re, to]) => a.replace(re, to), s);
 
 export const isHandoff = (t: string) => /^\s*0\s*$/.test(t) || /\b(human|real person|someone|manager|staff|employee|person|complaint|complain)\b/i.test(t) || /\b(una persona|alguien|gerente|humano|empleado|queja|hablar con)\b/.test(norm(t));

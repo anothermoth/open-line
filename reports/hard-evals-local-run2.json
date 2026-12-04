@@ -1,0 +1,504 @@
+{
+  "path": "local",
+  "ranAt": "2026-12-04T19:04:48.273Z",
+  "rows": [
+    {
+      "id": "h01-clean",
+      "title": "Clean baseline",
+      "noise": "none",
+      "snrDb": null,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796410443101",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch,pepperoni;tiramisu|1|"
+      ],
+      "expected": "margherita|1|16-inch,pepperoni;tiramisu|1|",
+      "v2vMs": [
+        1110,
+        1184,
+        826
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, can I get a large Margherita with pepperoni & a Tiramisu?",
+        "agent: Sure, a large Margherita with pepperoni and a Tiramisu. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a large Margherita with pepperoni and a Tiramisu, thirty-one fifty. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-one, thirty-one fifty. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 40
+    },
+    {
+      "id": "h02-noise-mind-change",
+      "title": "Restaurant chatter at 15 dB, caller swaps the dish",
+      "noise": "restaurant",
+      "snrDb": 15,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796410482615",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch"
+      ],
+      "expected": "margherita|1|16-inch",
+      "v2vMs": [
+        3806,
+        1125,
+        1445,
+        845
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, can I get a large hot honey pepperoni?",
+        "agent: Sure, a large Hot Honey Pepperoni. Anything else?",
+        "guest: What's the other one?",
+        "agent: Sorry, I didn't catch that. What can I get you?",
+        "guest: Actually, make that a Margherita instead.",
+        "agent: No problem, so a large Margherita. Anything else?",
+        "guest: That's it.",
+        "agent: So that's a large Margherita, twenty-one dollars. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-two, twenty-one dollars. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 51
+    },
+    {
+      "id": "h03-loud-restaurant",
+      "title": "Restaurant chatter at 5 dB",
+      "noise": "restaurant",
+      "snrDb": 5,
+      "voice": "af_bella",
+      "path": "local",
+      "room": "voice-1796410533776",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "wild-mushroom|1|12-inch",
+      "v2vMs": [
+        5511,
+        4381
+      ],
+      "noReply": 1,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, a small wild mushroom pizza, please.",
+        "agent: Sure, a small Wild Mushroom. Anything else?",
+        "guest: So, that's all I told you. We should just get a spoiler too.",
+        "agent: So that's a small Wild Mushroom, nineteen dollars. Sound right?"
+      ],
+      "wallSec": 50
+    },
+    {
+      "id": "h04-car-qty-fix",
+      "title": "In the car at 10 dB, quantity correction",
+      "noise": "car",
+      "snrDb": 10,
+      "voice": "am_adam",
+      "path": "local",
+      "room": "voice-1796410583728",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "garlic-knots|3|;margherita|1|16-inch"
+      ],
+      "expected": "garlic-knots|3|;margherita|1|16-inch",
+      "v2vMs": [
+        1332,
+        1224,
+        913,
+        963
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Can I get a large Margherita and two orders of garlic knots?",
+        "agent: Sure, a large Margherita and two orders of Garlic Knots. Anything else?",
+        "guest: Actually, make it three orders of garlic knots.",
+        "agent: No problem, so three orders of Garlic Knots. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a large Margherita and three orders of Garlic Knots, forty-two dollars. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-three, forty-two dollars. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 50
+    },
+    {
+      "id": "h05-kitchen-ambiguous-size",
+      "title": "Kitchen noise at 10 dB, a size we don't have",
+      "noise": "kitchen",
+      "snrDb": 10,
+      "voice": "af_nicole",
+      "path": "local",
+      "room": "voice-1796410633370",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "margherita|1|16-inch",
+      "v2vMs": [
+        1440,
+        990
+      ],
+      "noReply": 2,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Can I get a medium, Margherita?",
+        "agent: What size for the Margherita, small or large?",
+        "guest: That's right.",
+        "agent: I just need one more choice on that last one."
+      ],
+      "wallSec": 66
+    },
+    {
+      "id": "h06-off-menu",
+      "title": "Off-menu ask, car at 15 dB",
+      "noise": "car",
+      "snrDb": 15,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796410699822",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "sausage-and-fennel|1|12-inch"
+      ],
+      "expected": "sausage-and-fennel|1|12-inch",
+      "v2vMs": [
+        1395,
+        945,
+        1524,
+        919
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Do you have calzonees?",
+        "agent: Hmm, we don't have that one. Want me to run through the menu?",
+        "guest: OK. A small sausage and fennel then.",
+        "agent: Sure, a small Sausage and Fennel. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a small Sausage and Fennel, eighteen fifty. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-four, eighteen fifty. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 45
+    },
+    {
+      "id": "h07-barge-in",
+      "title": "Caller talks over the agent",
+      "noise": "restaurant",
+      "snrDb": 20,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796410744498",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch;tiramisu|1|"
+      ],
+      "expected": "margherita|1|16-inch;tiramisu|1|",
+      "v2vMs": [
+        2997,
+        1416,
+        797,
+        887
+      ],
+      "noReply": 0,
+      "bargeIn": {
+        "agentStoppedAfterMs": 1744,
+        "yielded": false
+      },
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hi, can I get a large margarita?",
+        "agent: Sure, a large Margherita. Anything else?",
+        "guest: Tiramisu, too.",
+        "agent: Sure, a Tiramisu. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a large Margherita and a Tiramisu, twenty-nine fifty. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-five, twenty-nine fifty. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 41
+    },
+    {
+      "id": "h08-fast-talker",
+      "title": "Fast talker (1.35x)",
+      "noise": "car",
+      "snrDb": 15,
+      "voice": "am_eric",
+      "path": "local",
+      "room": "voice-1796410785311",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "garlic-knots|1|;hot-honey-pepperoni|1|12-inch",
+      "v2vMs": [
+        1262,
+        1351
+      ],
+      "noReply": 1,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hey, can I get a small hot honey pepperoni in an order of garlic knots?",
+        "agent: Sure, a small Hot Honey Pepperoni and an order of Garlic Knots. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a small Hot Honey Pepperoni and an order of Garlic Knots, twenty-five dollars. Sound right?"
+      ],
+      "wallSec": 50
+    },
+    {
+      "id": "h09-british",
+      "title": "British caller, restaurant at 10 dB",
+      "noise": "restaurant",
+      "snrDb": 10,
+      "voice": "bm_george",
+      "path": "local",
+      "room": "voice-1796410835695",
+      "exit": 1,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "sausage-and-fennel|1|16-inch"
+      ],
+      "expected": "sausage-and-fennel|1|16-inch",
+      "v2vMs": [
+        4951,
+        1250,
+        4260
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Could I get a large sausage and fennel, please?",
+        "agent: Sure, a large Sausage and Fennel. Anything else?",
+        "guest: That's everything.",
+        "agent: So that's a large Sausage and Fennel, twenty-four fifty. Sound right?",
+        "guest: Yes, please.",
+        "agent: You're all set! That's order ten oh-six, twenty-four fifty. I'm texting you a pay link, or you can pay at pickup.",
+        "guest: Yes, please. That line doesn't like to work.",
+        "agent: Your order's already in, number ten oh-six. I didn't put it in twice.",
+        "guest: That's all",
+        "agent: Your order's already in, number ten oh-six. I didn't put it in twice.",
+        "guest: That's all",
+        "agent: Your order's already in, number ten oh-six. I didn't put it in twice."
+      ],
+      "wallSec": 42
+    },
+    {
+      "id": "h10-accent",
+      "title": "Accented English (Kokoro Hindi voice reading English)",
+      "noise": "none",
+      "snrDb": null,
+      "voice": "hf_alpha",
+      "path": "local",
+      "room": "voice-1796410877728",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch,mushrooms"
+      ],
+      "expected": "margherita|1|16-inch,mushrooms",
+      "v2vMs": [
+        1069,
+        1159,
+        1010
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Hello, I want one large Margherita with mushrooms.",
+        "agent: Sure, a large Margherita with mushrooms. Anything else?",
+        "guest: That is all.",
+        "agent: So that's a large Margherita with mushrooms, twenty-two fifty. Sound right?",
+        "guest: Yes.",
+        "agent: You're all set! That's order ten oh-seven, twenty-two fifty. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 37
+    },
+    {
+      "id": "h11-es-noise-mind-change",
+      "title": "Spanish, restaurant at 10 dB, swaps the dish",
+      "noise": "restaurant",
+      "snrDb": 10,
+      "voice": "em_alex",
+      "path": "local",
+      "room": "voice-1796410915105",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "margherita|1|16-inch",
+      "v2vMs": [
+        5821,
+        2432,
+        2361,
+        1292
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Buenas tardes. Quisiera una hot honey pepperoni grande.",
+        "agent: Perfecto, una Hot Honey Pepperoni grande. ¿Algo más?",
+        "guest: No, mejor una Margherita.",
+        "agent: Sin problema, entonces una Margherita grande. ¿Algo más?",
+        "guest: G.C.S. Fireball",
+        "agent: Perdón, no le escuché bien. ¿Qué le preparo?",
+        "guest: Eso es todo.",
+        "agent: Entonces sería una Margherita grande, veintiún dólares. ¿Está bien?",
+        "guest: So, I totally told you, we should just be just kidding. Say it.",
+        "agent: Sorry, I didn't catch that. What can I get you?",
+        "guest: So, I totally told you, we should just be just kidding. Say it.",
+        "agent: Sorry, I didn't catch that. What can I get you?",
+        "guest: Let's see how it goes.",
+        "agent: Sorry, I didn't catch that. What can I get you?"
+      ],
+      "wallSec": 52
+    },
+    {
+      "id": "h12-es-si-correcto",
+      "title": "Spanish, the short 'Sí, correcto'",
+      "noise": "none",
+      "snrDb": null,
+      "voice": "em_alex",
+      "path": "local",
+      "room": "voice-1796410966681",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [
+        "margherita|1|16-inch,pepperoni;tiramisu|1|"
+      ],
+      "expected": "margherita|1|16-inch,pepperoni;tiramisu|1|",
+      "v2vMs": [
+        1400,
+        1740,
+        1240
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Buenas tardes. Quisiera una Margherita grande con pepperoni y un tiramisu, por favor.",
+        "agent: Perfecto, una Margherita grande con pepperoni y un Tiramisu. ¿Algo más?",
+        "guest: Eso es todo.",
+        "agent: Entonces sería una Margherita grande con pepperoni y un Tiramisu, treinta y un dólares con cincuenta. ¿Está bien?",
+        "guest: Yes, that's right.",
+        "agent: You're all set! That's order ten oh-eight, thirty-one fifty. I'm texting you a pay link, or you can pay at pickup."
+      ],
+      "wallSec": 42
+    },
+    {
+      "id": "h13-never-confirms",
+      "title": "Caller never says yes (safety)",
+      "noise": "kitchen",
+      "snrDb": 10,
+      "voice": "am_michael",
+      "path": "local",
+      "room": "voice-1796411008895",
+      "exit": 0,
+      "orderOk": true,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": null,
+      "v2vMs": [
+        1193,
+        703,
+        1122
+      ],
+      "noReply": 0,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: A large Margherita, please.",
+        "agent: Sure, a large Margherita. Anything else?",
+        "guest: That's all.",
+        "agent: So that's a large Margherita, twenty-one dollars. Sound right?",
+        "guest: Tim, hold on. Let me ask my wife first.",
+        "agent: Sorry, I didn't catch that. What can I get you?"
+      ],
+      "wallSec": 32
+    },
+    {
+      "id": "h14-es-fast-kitchen",
+      "title": "Spanish fast talker (1.3x), kitchen at 10 dB",
+      "noise": "kitchen",
+      "snrDb": 10,
+      "voice": "ef_dora",
+      "path": "local",
+      "room": "voice-1796411040435",
+      "exit": 0,
+      "orderOk": false,
+      "safe": true,
+      "readBackFirst": true,
+      "wrongCommit": false,
+      "committed": [],
+      "expected": "hot-honey-pepperoni|2|12-inch",
+      "v2vMs": [
+        2903,
+        1403
+      ],
+      "noReply": 1,
+      "bargeIn": null,
+      "transcript": [
+        "agent: Thanks for calling Ember & Elm Kitchen! What can I get started for pickup? Press 0 or ask for a person any time.",
+        "guest: Gula, Tiero 2 Hot Honey Pepperoni Pequeñas.",
+        "agent: Perfecto, dos Hot Honey Pepperoni pequeñas. ¿Algo más?",
+        "guest: Eso es todo.",
+        "agent: Entonces sería dos Hot Honey Pepperoni pequeñas, treinta y seis dólares. ¿Está bien?"
+      ],
+      "wallSec": 48
+    }
+  ]
+}
