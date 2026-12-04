@@ -246,6 +246,10 @@ The caller's language is detected per utterance (rule-based, English or Spanish)
 
 Every turn records STT / plan / tool / TTS / total ms. The dashboard shows p50/p95 per stage, SLO breaches and recent turns with their tool calls. This follows voice-order-poc's metrics approach. In the text sim, STT and TTS are not in the loop, so those stages are empty. Spoken LiveKit calls add a second table from LiveKit's own metrics: end of utterance (VAD), STT duration, LLM time to first token, and TTS time to first byte.
 
+## Real-time roadmap
+
+The demo is a CPU, self-hosted voice path plus an opt-in Gemini Live adapter. Clean local turns land around 0.8–1.2 s voice-to-voice; under the hard voice evals that is **1.12 s p50 / 4.79 s p95**, and the agent stops about **1.8 s** after a caller talks over it — short of a **<800 ms p95** voice-to-voice and **<200 ms barge-in** bar. [`docs/realtime-roadmap.md`](docs/realtime-roadmap.md) sets a per-stage latency budget, four improvement tiers (free/CPU now; one GPU self-hosted; managed streaming STT/TTS; speech-to-speech), and the reliability, observability, and rollout order that would have to go with them. Measured figures are taken from this repo; prices are vendor list prices; everything else is marked as an estimate.
+
 ## Adapters
 
 Every external service sits behind an interface in [`src/types.ts`](src/types.ts). [`src/registry.ts`](src/registry.ts) is the only place that maps names to implementations. Swapping a vendor is an env change; see [`.env.example`](.env.example). A real adapter with missing keys fails at startup or at switch time, with a message, and the current adapter stays in place.
