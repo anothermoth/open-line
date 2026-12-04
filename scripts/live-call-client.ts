@@ -24,8 +24,9 @@ ws.on("message", (d: Buffer, bin: boolean) => {
   if (loud) { const now = Date.now(); if (markEnd && !firstAfter && now - lastAgent > 400) firstAfter = now; lastAgent = now; }
 });
 await new Promise((ok, bad) => { ws.on("open", ok); ws.on("error", bad); });
-ws.send(JSON.stringify({ type: "start", sampleRate: 48000 }));
 for (let i = 0; i < 100 && !ready; i++) await new Promise((r) => setTimeout(r, 100));
+if (!ready) { console.error("no ready from the live server"); process.exit(2); }
+ws.send(JSON.stringify({ type: "start", sampleRate: 48000 }));
 const N = 960; let t = Date.now(), sent = 0;
 const frame = async (p: Int16Array) => { ws.send(Buffer.from(p.buffer, p.byteOffset, p.byteLength)); sent++; const w = t + sent * 20 - Date.now(); if (w > 0) await new Promise((r) => setTimeout(r, w)); };
 const silence = async (ms: number) => { for (let i = 0; i < ms / 20; i++) await frame(new Int16Array(N)); };

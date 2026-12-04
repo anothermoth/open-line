@@ -83,7 +83,7 @@ async function bridge(ws: WebSocket, lang: string) {
       seen = call.transcript.length;
     } catch {}
   }, 600);
-  send({ type: "ready", room });
+  // Register the handler before "ready": the client may send "start" as soon as the socket opens.
   ws.on("message", async (data: Buffer, isBinary: boolean) => {
     if (!isBinary) { const m = JSON.parse(data.toString()); if (m.type === "start") { micRate = m.sampleRate ?? 48000; source = new AudioSource(micRate, 1); await r.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack("mic", source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE })); } return; }
     if (!source) return;
@@ -95,6 +95,7 @@ async function bridge(ws: WebSocket, lang: string) {
     for (; i + n <= pcm.length; i += n) source.captureFrame(new AudioFrame(pcm.slice(i, i + n), micRate, 1, n)).catch(() => {});
     micRem = pcm.slice(i);
   });
+  send({ type: "ready", room });
   ws.on("close", async () => {
     clearInterval(poll);
     await new Promise((x) => setTimeout(x, 700));

@@ -42,9 +42,15 @@ fi
 wait_for worker "registered worker"
 CODE=${LIVE_CALL_CODE:-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')}
 up live env LIVE_CALL_CODE="$CODE" LIVE_AGENT_NAME="$AGENT" node src/live-call-server.ts; wait_for live "call page on"
-up tunnel "$TOOLS/bin/cloudflared" tunnel --no-autoupdate --url http://localhost:8797
-wait_for tunnel "trycloudflare.com"
-URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOGS/tunnel.log" | head -1)
+up tunnel "$TOOLS/bin/cloudflared" tunnel --no-autoupdate --protocol http2 --url http://localhost:8797
+# The "requesting" line and Cloudflare's terms URL also contain https:// or trycloudflare.com; wait for the assigned hostname.
+URL=""
+for _ in $(seq 120); do
+  URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$LOGS/tunnel.log" 2>/dev/null | head -1 || true)
+  [ -n "$URL" ] && break
+  sleep 0.5
+done
+[ -n "$URL" ] || { echo "tunnel did not come up; see $LOGS/tunnel.log"; exit 1; }
 echo
 echo "  Live call ($MODE agent): $URL/call?k=$CODE"
 echo "  Recordings: $LIVE_CALL_DIR   Logs: $LOGS"
