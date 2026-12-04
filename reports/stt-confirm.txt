@@ -1,0 +1,65 @@
+# Before (commit 8b28938 speech server, same bench)
+FAIL em_alex    'Sí, correcto.'                  heard 'Cicorecto.'
+FAIL em_alex    'Sí.'                            heard 'Save.'
+PASS em_alex    'Eso es todo.'                   heard 'Eso es todo.'
+PASS em_alex    'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+FAIL em_alex    'Sí, está bien.'                 heard 'C. Estabian.'
+FAIL ef_dora    'Sí, correcto.'                  heard 'Seek correcto.'
+FAIL ef_dora    'Sí.'                            heard 'See ya.'
+PASS ef_dora    'Eso es todo.'                   heard 'Eso es todo.'
+PASS ef_dora    'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+FAIL ef_dora    'Sí, está bien.'                 heard '¡Cie está bien!'
+FAIL em_santa   'Sí, correcto.'                  heard 'She correctal.'
+FAIL em_santa   'Sí.'                            heard 'Say, you.'
+PASS em_santa   'Eso es todo.'                   heard 'Eso es todo.'
+PASS em_santa   'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+FAIL em_santa   'Sí, está bien.'                 heard '3 estabian.'
+PASS am_michael "Yes, that's right."             heard "Yes, that's right."
+FAIL am_michael 'Yeah.'                          heard 'You'
+PASS am_michael 'Yep.'                           heard 'Yep.'
+PASS am_michael "That's all."                    heard "That's all."
+PASS am_michael 'Actually, make it a small.'     heard 'Actually make it a small.'
+PASS af_bella   "Yes, that's right."             heard "Yes, that's right."
+FAIL af_bella   'Yeah.'                          heard 'Yav.'
+FAIL af_bella   'Yep.'                           heard 'Yupp!'
+PASS af_bella   "That's all."                    heard "That's all."
+PASS af_bella   'Actually, make it a small.'     heard 'Actually, make it a small.'
+PASS bm_george  "Yes, that's right."             heard "Yes, that's right."
+FAIL bm_george  'Yeah.'                          heard 'Yeh-hoo.'
+PASS bm_george  'Yep.'                           heard 'YEP.'
+PASS bm_george  "That's all."                    heard "That's all."
+PASS bm_george  'Actually, make it a small.'     heard 'Actually, make it a small.'
+short answers heard with the right meaning (a bare yes must start with yes/sí): 17/30; STT round trip p50 437 ms, p95 609 ms
+
+# After
+PASS em_alex    'Sí, correcto.'                  heard 'Sí, correcto.'
+PASS em_alex    'Sí.'                            heard 'Sí, correcto.'
+PASS em_alex    'Eso es todo.'                   heard 'Eso es todo.'
+PASS em_alex    'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+PASS em_alex    'Sí, está bien.'                 heard 'Sí, está bien.'
+PASS ef_dora    'Sí, correcto.'                  heard 'Sí, correcto.'
+PASS ef_dora    'Sí.'                            heard 'Sí.'
+PASS ef_dora    'Eso es todo.'                   heard 'Eso es todo.'
+PASS ef_dora    'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+PASS ef_dora    'Sí, está bien.'                 heard 'Sí, está bien.'
+PASS em_santa   'Sí, correcto.'                  heard 'Sí, correcto.'
+PASS em_santa   'Sí.'                            heard 'Sí.'
+PASS em_santa   'Eso es todo.'                   heard 'Eso es todo.'
+PASS em_santa   'No, mejor que sea pequeña.'     heard 'No, mejor que sea pequeña.'
+PASS em_santa   'Sí, está bien.'                 heard 'Sí, está bien.'
+PASS am_michael "Yes, that's right."             heard "Yes, that's right."
+PASS am_michael 'Yeah.'                          heard 'Yeah.'
+PASS am_michael 'Yep.'                           heard 'Yeah, po.'
+PASS am_michael "That's all."                    heard "That's all."
+PASS am_michael 'Actually, make it a small.'     heard 'Actually, make it a small.'
+PASS af_bella   "Yes, that's right."             heard "Yes, that's right."
+PASS af_bella   'Yeah.'                          heard 'Yeah.'
+PASS af_bella   'Yep.'                           heard 'Yup.'
+PASS af_bella   "That's all."                    heard "That's all."
+PASS af_bella   'Actually, make it a small.'     heard 'Actually, make it a small.'
+PASS bm_george  "Yes, that's right."             heard "Yes, that's right."
+PASS bm_george  'Yeah.'                          heard 'Yeah, real.'
+PASS bm_george  'Yep.'                           heard 'Yeah, but...'
+PASS bm_george  "That's all."                    heard "That's all."
+PASS bm_george  'Actually, make it a small.'     heard 'Actually, make it a small.'
+short answers heard with the right meaning (a bare yes must start with yes/sí): 30/30; STT round trip p50 377 ms, p95 613 ms

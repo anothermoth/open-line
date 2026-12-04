@@ -136,6 +136,8 @@ def sentences(text):
 # (voice, text) -> pcm bytes. Fixed phrases (confirmations, "anything else") hit this after the first turn.
 cache: dict[tuple[str, str], bytes] = {}
 last_lang = "en"
+CONFIRM_EN = "Yes, that's right. Yeah. No. That's all. Actually, make it a small."
+CONFIRM_ES = "Sí, correcto. Sí. No. Eso es todo. Mejor que sea pequeña."
 
 HEAD = re.compile(r"^([^,:;]{2,80}[,:;])\s+(.+)$", re.S)
 FIRST_WORDS = int(os.environ.get("KOKORO_FIRST_WORDS", "5"))  # first audible chunk is about this long
@@ -191,28 +193,42 @@ class H(BaseHTTPRequestHandler):
             parts = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in msg.iter_parts()}
             prompt = (parts.get("prompt") or b"").decode() or None  # menu words bias recognition ("Margherita")
             audio = wav_to_16k(parts["file"])
+            t_dec = time.perf_counter()
+            global last_lang
             lang = "en"
-            if not args.whisper.endswith(".en"):
+            if len(audio) <= 16000 * 1.8:
+                lang = last_lang  # short clip: keep the call's language (see below); skips a ~200 ms detection pass
+            elif not args.whisper.endswith(".en"):
                 # Pick between English and Spanish only: whisper's open-set detection is flaky on 2-second clips.
                 # Short follow-ups ("Eso es todo") often flip to English; stay with the previous language unless
                 # the other one is clearly ahead.
-                global last_lang
                 _, _, probs = whisper.detect_language(audio)
                 pr = dict(probs)
                 p_es, p_en = pr.get("es", 0), pr.get("en", 0)
-                if p_es > p_en * 1.3:
+                # Under ~1.8 s the detector is near chance ("Sí" -> English "See ya"), so those clips skip it and keep the
+                # call's language; up to ~3.5 s ("No, mejor que sea pequeña") the other language needs a 3x lead to switch.
+                k = 1.3 if len(audio) > 16000 * 3.5 else 3.0
+                if p_es > p_en * k:
                     lang = "es"
-                elif p_en > p_es * 1.3:
+                elif p_en > p_es * k:
                     lang = "en"
                 else:
                     lang = last_lang if last_lang in ("en", "es") else ("es" if p_es > p_en else "en")
                 last_lang = lang
-            model = whisper_base if lang == "es" else whisper_tiny
-            segs, _ = model.transcribe(audio, language=lang, beam_size=1, temperature=0.0,
+            short = len(audio) < 16000 * 2.5
+            # tiny invents tails on one-word answers ("Yeah, fun"); base is ~60 ms more on a short clip.
+            t_det = time.perf_counter()
+            model = whisper_base if lang == "es" or short else whisper_tiny
+            # A per-language prompt with the short answers callers give at the read-back: whisper conditions on the
+            # prompt's language and wording, so "Sí, correcto" stops coming back as "See you, correctal".
+            # Menu words first, then the answers: whisper leans on the end of the prompt, and an all-Spanish prompt keeps it in Spanish.
+            words = re.sub(r"^.*?(Menu|Menú):\s*", "", prompt or "")
+            prompt = (f"Pedido de pizza. Menú: {words} " if lang == "es" else f"Pizza order. Menu: {words} ") * bool(words) + (CONFIRM_ES if lang == "es" else CONFIRM_EN)
+            segs, _ = model.transcribe(audio, language=lang, beam_size=5 if short else 1, temperature=0.0,
                                          condition_on_previous_text=False, initial_prompt=prompt,
                                          vad_filter=False, without_timestamps=True)
             text = " ".join(s.text.strip() for s in segs).strip()
-            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms [{lang}]: {text!r}\n")
+            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms (wav {1000*(t_dec-t):.0f}, lang {1000*(t_det-t_dec):.0f}) [{lang}] {len(audio)/16000:.1f}s: {text!r}\n")
             return self._json(200, {"text": text, "language": lang})
         if self.path.endswith("/audio/speech"):
             req = json.loads(body or b"{}")

@@ -8,6 +8,7 @@
 import { cli, defineAgent, ServerOptions, voice, type JobContext } from "@livekit/agents";
 import * as openai from "@livekit/agents-plugin-openai";
 import * as silero from "@livekit/agents-plugin-silero";
+import * as livekitPlugin from "@livekit/agents-plugin-livekit";
 import { runGeminiLive } from "./gemini-live.ts";
 import { fileURLToPath } from "node:url";
 import { buildLiveKitAgent, CoreBrainAgent } from "./livekit-agent.ts";
@@ -70,6 +71,7 @@ export default defineAgent({
       // starts on the first bytes; TTS_VOICE overrides the server's per-language agent voice (e.g. af_bella).
       tts: new LocalSpeechTTS(local, env.TTS_VOICE ?? env.PIPER_VOICE ?? "auto", await localSpeechInfo(local)),
     } : {};
+    const eou = !!local && (env.TURN_DETECTOR ?? "eou") === "eou";
     const session = new voice.AgentSession({
       ...speech,
       llm: new openai.LLM({ model: env.LLM_MODEL ?? "qwen2.5:3b", baseURL: env.LLM_BASE_URL ?? "http://localhost:11434/v1", apiKey: env.LLM_API_KEY ?? "none" }),
@@ -77,7 +79,15 @@ export default defineAgent({
       ...(env.LIVEKIT_TTS ? { tts: env.LIVEKIT_TTS as any } : {}),
       // Explicit VAD turns: the default auto-provisions LiveKit's eot audio model, which added delay and CPU.
       // 350 ms endpointing matches the VAD silence; barge-in stays on (LiveKit default).
-      turnHandling: { turnDetection: "vad", endpointing: { minDelay: 350, maxDelay: 2000 }, interruption: { enabled: true, mode: "vad", minDuration: 300 } },
+      // TURN_DETECTOR=eou (default with local speech): LiveKit's free multilingual end-of-utterance model reads the
+      // transcript, so "I'd like a large..." waits for the rest (up to maxDelay) while a bare "yes" / "sí" ends the turn fast.
+      // TURN_DETECTOR=vad: silence only (the earlier behaviour).
+      turnHandling: {
+        turnDetection: eou ? new livekitPlugin.turnDetector.MultilingualModel() : "vad",
+        endpointing: eou ? { minDelay: 250, maxDelay: 1600 } : { minDelay: 350, maxDelay: 2000 },
+        // Barge-in: a caller talking over the agent for 300 ms stops it; shorter blips (a cough, "mm") don't.
+        interruption: { enabled: true, mode: "vad", minDuration: 300 },
+      },
     });
     // LiveKit's own per-stage metrics (STT, LLM TTFT, TTS TTFB, end-of-utterance) go to the dashboard.
     session.on(voice.AgentSessionEventTypes.MetricsCollected, (ev: any) => void post(`/api/calls/${callId}/metrics`, ev.metrics).catch(() => {}));
