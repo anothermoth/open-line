@@ -271,8 +271,9 @@ class H(BaseHTTPRequestHandler):
 # Keep the model warm so the first real turn isn't a cold start.
 _ = list(whisper_tiny.transcribe(np.zeros(8000, np.float32), language="en", beam_size=1, without_timestamps=True)[0])
 _ = list(whisper_base.transcribe(np.zeros(8000, np.float32), language="es", beam_size=1, without_timestamps=True)[0])
-WARM = {"en": ["Okay.", "Got it:", "Anything else, or should I place the order?", "Is that right?", "Sorry, could you say that again?", "Sure, connecting you to someone at the restaurant now."],
-        "es": ["Listo.", "Anotado:", "¿Algo más, o hago el pedido?", "¿Es correcto?", "Perdón, ¿puede repetirlo?", "De acuerdo."]}
+# Lead-ins and fillers the agent says on almost every call; cached so they play with no synthesis wait.
+WARM = {"en": ["Okay.", "Sure,", "No problem,", "Anything else?", "Sound right?", "You're all set!", "Mm-hm, one sec.", "Sorry, I didn't catch that.", "What can I get you?", "Sure, one sec, I'm connecting you with someone."],
+        "es": ["Perfecto,", "Sin problema,", "¿Algo más?", "¿Está bien?", "¡Listo!", "Sí, un momento.", "Perdón, no le escuché bien.", "¿Qué le preparo?", "De acuerdo."]}
 for lang, phrases in WARM.items():
     e = resolve("auto", phrases[-1] if lang == "es" else "Okay.")
     for ph in phrases: pcm(e, ph)

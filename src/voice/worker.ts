@@ -10,6 +10,7 @@ import * as openai from "@livekit/agents-plugin-openai";
 import * as silero from "@livekit/agents-plugin-silero";
 import * as livekitPlugin from "@livekit/agents-plugin-livekit";
 import { runGeminiLive } from "./gemini-live.ts";
+import { GEMINI_RULES } from "./rules.ts";
 import { fileURLToPath } from "node:url";
 import { buildLiveKitAgent, CoreBrainAgent } from "./livekit-agent.ts";
 import { LocalSpeechTTS, localSpeechInfo } from "./local-tts.ts";
@@ -20,13 +21,7 @@ const API = process.env.OWNER_CLONE_URL ?? "http://localhost:8787";
 const post = (path: string, body: unknown) =>
   fetch(API + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
 
-const GEMINI_RULES = `
-Phone rules: you sound like a warm, relaxed person at the counter. One short sentence per reply, two at most, with contractions.
-Reply in the caller's language (English or Spanish). Never list things with colons. Say prices like "thirty-one fifty".
-Use add_item as soon as the caller names an item; ask for a required size before adding ("Small or large?").
-When the caller is done, call confirm_order and say its "say" field word for word, then wait for a clear yes.
-A short "yes", "yeah", "sí" or "correcto" is a yes. Only then call submit_order and say its "say" field.
-If the caller changes their mind, update the order and keep going. Never say the order is placed unless submit_order returned submitted.`;
+
 
 export default defineAgent({
   prewarm: async (proc: any) => {
@@ -47,6 +42,7 @@ export default defineAgent({
         await runGeminiLive({
           room: ctx.room, apiKey: env.GEMINI_API_KEY, model: env.GEMINI_LIVE_MODEL, voice: env.GEMINI_VOICE,
           silenceMs: env.GEMINI_SILENCE_MS ? Number(env.GEMINI_SILENCE_MS) : undefined, audioDumpDir: env.GEMINI_AUDIO_DUMP,
+          fillerDir: env.GEMINI_FILLER_DIR, fillerMs: env.FILLER_MS ? Number(env.FILLER_MS) : undefined,
           instructions: systemPrompt(menu) + GEMINI_RULES, tools: toolSpecs(menu),
           callTool: (name, args) => post(`/api/calls/${callId}/tools/${name}`, args),
           postTranscript: (who, text) => post(`/api/calls/${callId}/transcript`, { who, text }).catch(() => {}),
@@ -58,7 +54,7 @@ export default defineAgent({
     }
     const coreBrain = env.OPEN_LINE_BRAIN === "core";
     const agent = coreBrain
-      ? new CoreBrainAgent(async (text) => (await post(`/api/calls/${callId}/say`, { text })).reply)
+      ? new CoreBrainAgent(async (text) => (await post(`/api/calls/${callId}/say`, { text })).reply, { fillerMs: Number(env.FILLER_MS ?? 400) })
       : buildLiveKitAgent(systemPrompt(menu), (name, args) => post(`/api/calls/${callId}/tools/${name}`, args), toolSpecs(menu));
     const local = env.LOCAL_SPEECH_URL;
     const names = menu.items.map((i: any) => i.name).join(", ");

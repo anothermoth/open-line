@@ -178,3 +178,19 @@ test("metrics: per-stage p50/p95 from turn traces", async () => {
   assert.equal(m.stages.find((s) => s.stage === "stt")!.n, 0); // text sim: no STT stage
   assert.ok(m.recent[0].toolCalls.some((c: any) => c.name === "submit_order" && c.result.status === "submitted"));
 });
+
+test("filler: a slow core reply gets 'one sec' first; a fast one doesn't", async () => {
+  const { CoreBrainAgent } = await import("../src/voice/livekit-agent.ts");
+  const { llm } = await import("@livekit/agents");
+  const read = async (agent: any, text: string) => {
+    const ctx = llm.ChatContext.empty(); ctx.addMessage({ role: "user", content: text });
+    const out: string[] = []; const r = (await agent.llmNode(ctx, [], {})).getReader();
+    for (;;) { const { value, done } = await r.read(); if (done) break; out.push(value); }
+    return out;
+  };
+  const slow = new CoreBrainAgent((t) => new Promise((r) => setTimeout(() => r("Sure, a large Margherita."), 150)), { fillerMs: 40 });
+  assert.deepEqual(await read(slow, "a large margherita"), ["Mm-hm, one sec. ", "Sure, a large Margherita."]);
+  assert.deepEqual(await read(slow, "quisiera una margherita grande"), ["Sí, un momento. ", "Sure, a large Margherita."]);
+  const fast = new CoreBrainAgent(async () => "Sure.", { fillerMs: 40 });
+  assert.deepEqual(await read(fast, "yes"), ["Sure."]);
+});
