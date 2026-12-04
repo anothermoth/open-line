@@ -7,6 +7,7 @@ import { build, DEFAULTS, ENV_KEYS, REGISTRY, type Kind } from "./registry.ts";
 import { onboard, type Draft } from "./onboarding.ts";
 import { createTools, toolSpecs, callerConfirmed, type Call, type ToolCall, type ToolName, type TurnTrace } from "./tools.ts";
 import { localTurn, say, systemPrompt } from "./local-agent.ts";
+import { detectLang } from "./lang.ts";
 import type { Outbox } from "./adapters/sms.ts";
 import { money } from "./util.ts";
 
@@ -103,31 +104,62 @@ export function createApp(opts: { dataDir: string; env?: Record<string, string |
 
   const toolDeps = { menu, submit: (k: string, l: CartLine[], p: string, c: string) => submitOrder(k, l, p, c) };
 
+  // Fallback: when the model can't be trusted on this call, the rules planner takes over for the rest of it.
+  const fallbackOn = (env.FALLBACK ?? "on") !== "off";
+  const maxRejects = Number(env.FALLBACK_REJECTS ?? 3);
+  const REJECTED = new Set(["invalid_args", "not_stated", "invalid_choice", "confirm_first", "error"]);
+  const CLAIMS_PLACED = /\b(order (has been |is |was )?(placed|submitted|confirmed|on its way)|all set|on its way|placed your order)\b|pedido (est[aá] |ha sido )?(listo|hecho|en camino)|ya est[aá] todo listo/i;
+  const CLAIMS_EMPTY = /\b(cart|order) is (currently )?empty\b|\bno items in (your )?(cart|order)\b|(carrito|pedido) est[aá] vac[ií]o/i;
+  /** Why this model turn can't stand, or null. Checked against what the tools actually did. */
+  function badTurn(call: Call, log: ToolCall[], modelText: string, reply: string): string | null {
+    call.rejects = (call.rejects ?? 0) + log.filter((c) => REJECTED.has(c.result?.status)).length;
+    if (!modelText && !log.length) return "empty reply with no tool call";
+    if (CLAIMS_PLACED.test(reply) && !call.orderKey && !log.some((c) => c.result?.status === "submitted")) return "claimed the order was placed, but nothing was submitted";
+    if (CLAIMS_EMPTY.test(reply) && call.cart.length) return `claimed the cart was empty with ${call.cart.length} item(s) in it`;
+    if (call.lang === "es" && modelText && detectLang(modelText) === "en") return "replied in English to a Spanish caller";
+    if (call.rejects >= maxRejects) return `server rejected ${call.rejects} of the model's tool calls`;
+    return null;
+  }
+
   async function turn(call: Call, text: string): Promise<string> {
     const m = menu();
     const t0 = performance.now();
     const log: ToolCall[] = [];
     const tools = createTools(toolDeps, call, log);
-    let reply = "", planner = "local";
+    const lang = detectLang(text); if (lang) call.lang = lang;
+    let reply = "", planner = "local", handoff: TurnTrace["handoff"];
     // Commit is deterministic: a yes to an unchanged read-back submits. The model never decides whether to charge.
-    if (callerConfirmed(call)) { reply = say(await tools.submit_order({})); planner = "commit-guard"; }
-    else if (adapters.llm.runTurn) {
+    if (callerConfirmed(call)) { reply = say(await tools.submit_order({}), call.lang); planner = "commit-guard"; }
+    else if (adapters.llm.runTurn && !call.fallback) {
       planner = adapters.llm.name;
+      const snap = { cart: structuredClone(call.cart), pending: structuredClone(call.pending), readBack: structuredClone(call.readBack), history: structuredClone(call.history), orderKey: call.orderKey };
+      let why: string | null = null;
       try {
         const r = await adapters.llm.runTurn({ system: systemPrompt(m, call), history: call.history, text, tools, specs: toolSpecs(m) });
         conversationSpendUsd += r.usage.costUsd;
-        reply = r.text.trim() || say(log.at(-1)?.result); // some models act without speaking
+        const modelText = r.text.trim();
+        reply = modelText || say(log.at(-1)?.result, call.lang); // some models act without speaking
         // Terminal actions get fixed wording so the model can't promise anything (prices, refunds) on the way out.
         const terminal = log.findLast((c) => ["submitted", "already_submitted", "transferring"].includes(c.result?.status));
-        if (terminal) reply = say(terminal.result);
+        if (terminal) reply = say(terminal.result, call.lang);
+        why = badTurn(call, log, modelText, reply);
       } catch (err) {
-        // Model or network failed mid-call: keep the caller moving on the deterministic path.
-        planner = `${adapters.llm.name} -> local (${(err as Error).message.slice(0, 60)})`;
+        const msg = (err as Error).message;
+        why = ["TimeoutError", "AbortError"].includes((err as Error).name) ? `stalled past ${process.env.LLM_TURN_TIMEOUT_MS ?? 60000} ms` : `model error: ${msg.slice(0, 60)}`;
+        if (!fallbackOn) { planner = `${adapters.llm.name} -> local (${msg.slice(0, 60)})`; reply = ""; why = null; }
       }
-    }
+      if (why && fallbackOn) {
+        // Undo the model's half-finished turn (unless it already placed an order), then let the rules finish.
+        if (call.orderKey === snap.orderKey) { call.cart.splice(0, call.cart.length, ...snap.cart); call.pending = snap.pending; call.readBack = snap.readBack; call.history.splice(0, call.history.length, ...snap.history); }
+        call.fallback = { reason: why, atTurn: call.turns.length + 1 };
+        handoff = { from: adapters.llm.name, to: "rules", reason: why };
+        planner = `${adapters.llm.name} -> rules (${why})`;
+        reply = "";
+      }
+    } else if (call.fallback) planner = "rules (fallback)";
     if (!reply) reply = await localTurn(text, call, m, tools);
     const total = performance.now() - t0, tool = log.reduce((a, c) => a + c.ms, 0);
-    const trace: TurnTrace = { n: call.turns.length + 1, text, reply, planner, toolCalls: log,
+    const trace: TurnTrace = { n: call.turns.length + 1, text, reply, planner, toolCalls: log, ...(handoff ? { handoff } : {}),
       ms: { stt: null, plan: +(total - tool).toFixed(2), tool: +tool.toFixed(2), tts: null, total: +total.toFixed(2) } };
     call.turns.push(trace);
     return reply;

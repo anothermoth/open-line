@@ -1,20 +1,25 @@
 // The one tool layer. The local rules, the Vercel AI SDK loop and the LiveKit worker all call these.
 import { z } from "zod";
 import type { CartLine, Menu, Order } from "./types.ts";
-import { describeLine, missingGroup, parseItems, matchChoices, norm } from "./agent.ts";
+import { describeLine, missingGroup, parseItems, matchChoices, norm, alias } from "./agent.ts";
 import { money, slug } from "./util.ts";
+import type { Lang } from "./lang.ts";
 
 export type ToolCall = { name: string; args: unknown; result: any; ms: number };
 export type Stage = "stt" | "plan" | "tool" | "tts";
 export type TurnTrace = {
   n: number; text: string; reply: string; planner: string; toolCalls: ToolCall[];
   ms: Record<Stage, number | null> & { total: number };
+  handoff?: { from: string; to: string; reason: string }; // model -> rules planner, logged where it happened
 };
 export type Call = {
   id: string; from: string; cart: CartLine[]; pending?: CartLine; orderKey?: string; ended: boolean; outcome?: string;
   transcript: { who: "guest" | "agent"; text: string }[];
   history: any[]; // model message history for the LLM loop
   turns: TurnTrace[];
+  lang?: Lang; // follows the caller: Spanish in, Spanish out
+  fallback?: { reason: string; atTurn: number }; // set when the rules planner took over from the model; stays for the rest of the call
+  rejects?: number; // tool calls the server refused on this call (invalid args, not stated, ...)
   metrics?: unknown[];
   readBack?: { cart: string; guestN: number }; // set by confirm_order; submit_order requires it // raw LiveKit metrics events, when a LiveKit worker runs the call
 };
@@ -53,13 +58,16 @@ export function toolSpecs(menu: Menu): Record<ToolName, { description: string; s
 
 const YES = /\b(yes|yeah|yep|yup|correct|right|sure|go ahead|place it|sounds good|that'?s it|confirm(ed)?|perfect)\b/i;
 const NOT_YET = /\b(no|not|nope|wait|actually|hold on|change|instead)\b/i;
-const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const YES_ES = /\b(si|correcto|asi es|esta bien|perfecto|claro|de acuerdo|confirmo|dale|exacto|listo)\b/;
+const NOT_ES = /\b(no|espera|espere|mejor|cambia|cambiar|en realidad|todavia|aun no)\b/;
+const heardAs = (t: string) => ({ yes: YES.test(t) || YES_ES.test(norm(t)), notYet: NOT_YET.test(t) || NOT_ES.test(norm(t)) });
+const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
 
 /** The caller just said yes to an unchanged read-back. The orchestrator commits this itself instead of trusting the model to. */
 export function callerConfirmed(call: Call): boolean {
   const g = call.transcript.filter((t) => t.who === "guest").map((t) => t.text);
   const last = g.at(-1) ?? "";
-  return !call.orderKey && !!call.readBack && call.readBack.cart === JSON.stringify(call.cart) && g.length > call.readBack.guestN && YES.test(last) && !NOT_YET.test(last);
+  return !call.orderKey && !!call.readBack && call.readBack.cart === JSON.stringify(call.cart) && g.length > call.readBack.guestN && heardAs(last).yes && !heardAs(last).notYet;
 }
 
 export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
@@ -71,13 +79,13 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
     const m = d.menu();
     const it = m.items.find((i) => i.id === itemId)!;
     if (!parseItems(said, m).some((l) => l.itemId === itemId)) return `The caller hasn't asked for ${it.name}.`;
-    const heard = new Set(matchChoices(norm(said), it.groups));
+    const heard = new Set(matchChoices(alias(norm(said)), it.groups));
     const extra = choiceIds.filter((c) => !heard.has(c));
     if (extra.length) return `The caller didn't ask for: ${extra.join(", ")}. They said: ${[...heard].join(", ") || "no options"}. Call add_item again with exactly those.`;
     const lastSaid = guest().at(-1) ?? "";
     if (call.cart.some((l) => l.itemId === itemId && JSON.stringify([...l.choiceIds].sort()) === JSON.stringify([...choiceIds].sort())) && !parseItems(lastSaid, m).some((l) => l.itemId === itemId))
       return `${it.name} is already in the order and the caller didn't just ask for another.`;
-    if (qty > 1 && !new RegExp(`\\b(${qty}|${Object.keys(NUM).find((k) => NUM[k] === qty) ?? "_"})\\b`, "i").test(said)) return `The caller didn't say ${qty}.`;
+    if (qty > 1 && !new RegExp(`\\b(${qty}|${Object.keys(NUM).filter((k) => NUM[k] === qty).join("|") || "_"})\\b`, "i").test(norm(said))) return `The caller didn't say ${qty}.`;
     return null;
   }
   // Models often pass a name ("Margherita") or a label ("16 inch") where an id is expected: resolve, don't fail.
@@ -113,14 +121,14 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
       if (gap) { call.pending = l; return { status: "needs_choice", item: it.name, group: gap.name, choices: gap.choices.map((c) => ({ id: c.id, name: c.name })) }; }
       call.pending = undefined;
       call.cart.push(l);
-      return { status: "added", added: describeLine(l, d.menu()), cart: call.cart.map((c) => describeLine(c, d.menu())) };
+      return { status: "added", added: describeLine(l, d.menu(), call.lang), cart: call.cart.map((c) => describeLine(c, d.menu(), call.lang)) };
     },
     async remove_item({ itemId }) {
       itemId = item(itemId)?.id ?? itemId;
       const i = call.cart.map((c) => c.itemId).lastIndexOf(itemId);
       if (i < 0) return { status: "not_in_cart" };
       const [gone] = call.cart.splice(i, 1);
-      return { status: "removed", removed: describeLine(gone, d.menu()), cart: call.cart.map((c) => describeLine(c, d.menu())) };
+      return { status: "removed", removed: describeLine(gone, d.menu(), call.lang), cart: call.cart.map((c) => describeLine(c, d.menu(), call.lang)) };
     },
     async get_hours() { return { hours: d.menu().restaurant.hours }; },
     async confirm_order() {
@@ -130,7 +138,7 @@ export function createTools(d: ToolDeps, call: Call, log: ToolCall[]) {
       const m = d.menu();
       const total = call.cart.reduce((a, l) => { const it = m.items.find((i) => i.id === l.itemId)!; return a + l.qty * (it.price + it.groups.flatMap((g) => g.choices).filter((c) => l.choiceIds.includes(c.id)).reduce((x, c) => x + c.price, 0)); }, 0);
       call.readBack = { cart: cartKey(), guestN: guest().length };
-      return { status: "read_back", items: call.cart.map((l) => describeLine(l, m)), total: money(total), ask: "Is that right?" };
+      return { status: "read_back", items: call.cart.map((l) => describeLine(l, m, call.lang)), total: money(total), ask: "Is that right?" };
     },
     async submit_order() {
       if (call.orderKey) { // already placed: idempotent, never a second order

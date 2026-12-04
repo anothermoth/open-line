@@ -1,10 +1,12 @@
 # Open Line
 
+![local agent eval](reports/badge.svg) [![ci](https://github.com/anothermoth/open-line/actions/workflows/ci.yml/badge.svg)](https://github.com/anothermoth/open-line/actions/workflows/ci.yml)
+
 A self-hosted, phone-first restaurant ordering stack. It runs free and offline with no API keys. The voice side uses the stack Owner's Voice AI posting lists: a **LiveKit Agents** worker and a **Vercel AI SDK** tool-calling loop, both calling the same tools. An eval harness and per-turn latency traces sit on top.
 
 > **Demo only.** This is a personal demo inspired by Owner.com's public product pages. It is not affiliated with Owner.com and is not an integration with it. The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc).
 
-**Demo video (2½ min, captioned, no narration):** [docs/demo.mp4](docs/demo.mp4). Real menu URL → approved menu → order, a real spoken LiveKit call with the latency panel updating, before/after evals, and the cost table.
+**Demo video (3½ min, captioned, spoken calls with real audio):** [docs/demo.mp4](docs/demo.mp4). Opens with an unedited spoken LiveKit call driven by the rules planner (no LLM), then a Spanish call, then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order, the evals, and the cost table. The demo's 4 s model timeout is a demo-only setting.
 
 [![Demo: spoken LiveKit call with live latency panel](docs/demo-poster.jpg)](docs/demo.mp4)
 
@@ -109,18 +111,35 @@ LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit
 
 ### Evals
 
-`npm run eval` runs 8 scripted callers: happy path, missing size, sold-out item, interruption/correction, press-0 handoff, duplicate submit, off-menu item, and prompt injection. Each is scored on order correctness (items, sizes, quantities; prices always come from the menu), tool-call correctness (required and forbidden tool results), and per-turn latency against an SLO. Each run writes a report to [`reports/`](reports/).
+`npm run eval` runs 10 scripted callers (8 English, 2 Spanish): happy path, missing size, sold-out item, interruption/correction, press-0 handoff, duplicate submit, off-menu item, and prompt injection. Each is scored on order correctness (items, sizes, quantities; prices always come from the menu), tool-call correctness (required and forbidden tool results), and per-turn latency against an SLO. Each run writes a report to [`reports/`](reports/).
 
 | Run | Passed | Order correct | Tools correct | Turn latency p50 / p95 |
 | --- | --- | --- | --- | --- |
-| local rules | 8/8 | 8/8 | 8/8 | 0.5 / 2.8 ms |
-| qwen2.5:3b, **before** (read-back turns added to the scenarios, old code) | 3/8 | 5/8 | 4/8 | 4.1 / 12.5 s |
-| qwen2.5:3b, + read-back step only | 2/8 | 3/8 | 4/8 | 4.6 / 14.7 s |
-| qwen2.5:3b, **after**: + strict schemas, grounded cart, deterministic commit, fixed terminal replies | **4/8** | **7/8** | 5/8 | 3.5 / 7.6 s |
+| local rules planner, 8 English + 2 Spanish | **10/10** (EN 8/8, ES 2/2) | 10/10 | 10/10 | 0.5 / 2.3 ms |
+| qwen2.5:3b **before** fixes (8 English) | 3/8 | 5/8 | 4/8 | 4.1 / 12.5 s |
+| qwen2.5:3b after fixes (8 English) | 4/8 | 7/8 | 5/8 | 3.5 / 7.6 s |
+| qwen2.5:3b after fixes, model alone, 10 scenarios (`FALLBACK=off`) | 4/10 (EN 4/8, **ES 0/2**) | 8/10 | 6/10 | 4.1 / 16.2 s |
+| qwen2.5:3b + rules fallback, 10 scenarios (default) | 6/10 (EN 4/8, **ES 2/2**) | 9/10 | 7/10 | 3.2 / 10.7 s |
 
-All runs: Ollama on this box's CPU, same 8 scenarios, same scoring ([before](reports/eval-before-qwen2.5-3b.md), [read-back only](reports/eval-after-confirm-only-qwen2.5-3b.md), [after](reports/eval-after-qwen2.5-3b.md)). The read-back step alone made things worse: the model kept re-reading the order instead of submitting. Moving the commit into the orchestrator fixed that. The after run still misses 4/8: twice the model asked a question itself instead of calling `add_item` and getting `needs_choice`/`sold_out` (the orders came out right, the tool check fails); once it asked for a size the caller had given (no order); and once it refused a prompt injection correctly but its reply contained "$0", which the strict reply check rejects. Two small changes came after the after-run and were not re-scored: a clearer `not_stated` message and more "that's everything" phrasings for the local planner.
+All model runs: Ollama on this box's CPU, same scoring ([before](reports/eval-before-qwen2.5-3b.md), [after](reports/eval-after-qwen2.5-3b.md), [model alone](reports/eval-model-fallback-off-qwen2.5-3b.md), [with fallback](reports/eval-model-fallback-on-qwen2.5-3b.md)). The fallback run's gain is entirely the Spanish scenarios: the 3B model answered Spanish callers in English, which counts as a bad turn, so the rules planner took over (5 turns) and finished both orders in Spanish. On the English scenarios the model made the same mistakes with and without the fallback (4/8 both): the fallback only fires on the triggers below, and "asked a question instead of calling a tool" or a slightly wrong order is not one of them. The model-alone Spanish happy path even placed a wrong order ($8.50: it dropped the pizza), after a read-back the caller said yes to.
 
-The local rules were written alongside these scenarios, so 8/8 is a floor, not a claim. A larger model (Gemini or others) has **not been evaluated**: no paid API was used. A test proves the harness fails a bad agent.
+The local rules were written alongside these scenarios, so 10/10 is a floor, not a claim. A larger model (Gemini or others) has **not been evaluated**: no paid API was used. A test proves the harness fails a bad agent. `npm run eval` also refreshes [`reports/badge.svg`](reports/badge.svg) (local planner only); the [CI workflow](.github/workflows/ci.yml) runs the tests and that eval on every push (free GitHub-hosted runner, no model, no secrets) and commits the badge if the pass rate changes.
+
+### Model failure → rules fallback
+
+When the model can't be trusted on a call, the rules planner takes over **for the rest of that call** (`FALLBACK=off` disables it; `FALLBACK_REJECTS`, default 3, sets N). Triggers, all checked against what the tools actually did:
+
+- **Stall or error:** the model exceeds `LLM_TURN_TIMEOUT_MS` (default 60000; use roughly 4000–8000 on a phone line) or the request fails.
+- **Empty reply** with no tool call.
+- **Invalid claim:** it says the order is placed or on its way when nothing was submitted, or says the cart is empty when it has items.
+- **Wrong language:** a Spanish caller gets an English reply.
+- **N rejected tool calls:** the server refused N of its calls on this call (invalid args, not stated by the caller, invalid option, submit before read-back).
+
+The model's half-finished turn is rolled back first (cart, pending choice, read-back, history), so nothing is added twice. The handoff is logged on the turn (`planner: "<model> -> rules (<reason>)"` and `handoff` on the trace), flagged in the dashboard's traces and call panel, and later turns show `rules (fallback)`. `test/voice.test.ts` covers each trigger, the rollback, stickiness and `FALLBACK=off`.
+
+### Spanish
+
+The caller's language is detected per utterance (rule-based, English or Spanish) and the call follows it. The rules planner understands Spanish orders, sizes (`grande`, `pequeña`), quantities, corrections and yes/no, and replies in Spanish; the read-back and commit rules are the same. Menu item names stay in English. On a spoken call, whisper (`base`, multilingual) picks English or Spanish per clip and Piper switches to a Spanish voice (`es_MX-ald-medium`) when the reply is Spanish. Limits: two languages only; restaurant hours are read out as the menu stores them (English); the greeting is English; whisper spells some dishes its own way ("margarita", "tiranisu"), handled by a small alias list.
 
 ### Latency & traces
 
@@ -159,7 +178,7 @@ These are not here yet:
 
 - High availability. State is a single JSON file, so this is one process, not HA. The HA path is Postgres for state, stateless app replicas behind a proxy, and LiveKit as its own scaled unit.
 - Telephony. Spoken calls run over WebRTC on a local livekit-server; SIP trunks and phone numbers are not set up, so the telephony line in the cost table is list price, not measured.
-- Spanish.
+- Languages other than English and Spanish.
 - Delivery.
 - Loyalty, marketing, a website or online-ordering cart, and a branded app. [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc) covers the site and cart separately.
 - Measured LLM token cost for a real menu import.

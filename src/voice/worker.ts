@@ -31,11 +31,12 @@ export default defineAgent({
     const env = process.env;
     const local = env.LOCAL_SPEECH_URL;
     const names = menu.items.map((i: any) => i.name).join(", ");
+    // voice "auto": the speech server picks the Spanish voice when the reply text is Spanish.
     const speech = local ? {
       vad: ctx.proc.userData.vad as any,
       // Whisper is not streaming: the VAD cuts each utterance and the whole clip is transcribed. The prompt biases it to menu words.
-      stt: new openai.STT({ baseURL: local, apiKey: "none", model: "whisper-1", useRealtime: false, language: "en", prompt: `Pizza order. Menu: ${names}.` } as any),
-      tts: new openai.TTS({ baseURL: local, apiKey: "none", model: "piper", voice: (env.PIPER_VOICE ?? "en_US-lessac-medium") as any, sampleRate: 22050 } as any),
+      stt: new openai.STT({ baseURL: local, apiKey: "none", model: "whisper-1", useRealtime: false, detectLanguage: true, prompt: `Pizza order. Pedido de pizza. Menu: ${names}.` } as any),
+      tts: new openai.TTS({ baseURL: local, apiKey: "none", model: "piper", voice: (env.PIPER_VOICE ?? "auto") as any, sampleRate: 22050 } as any),
     } : {};
     const session = new voice.AgentSession({
       ...speech,

@@ -148,3 +148,10 @@ test("stripe webhook signature check (offline)", () => {
   assert.deepEqual(stripe.parseWebhook(body, { "stripe-signature": sig }), { eventId: "evt_1", orderId: "1001" });
   assert.throws(() => verifyStripeSignature(body + "x", sig, "whsec_test"), /mismatch/);
 });
+
+test("Spanish: whisper's spellings of dishes still resolve (margarita, tiranisu, pepperon)", async () => {
+  const { app } = await liveApp();
+  const { callId } = await app.handler.startCall("+1555");
+  const r = await app.handler.onUtterance(callId, "Hola, quisiera una margarita grande con pepperon y un tiranisu, por favor.");
+  assert.match(r.reply, /Anotado: Margherita de 16 pulgadas con pepperoni y Tiramisu/);
+});

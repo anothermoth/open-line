@@ -14,9 +14,9 @@ import { createAiSdkTurn } from "../src/adapters/ai-sdk.ts";
 
 initializeLogger({ pretty: false, level: "warn" });
 
-async function liveApp(llm?: LlmAdapter) {
+async function liveApp(llm?: LlmAdapter, env: Record<string, string> = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "oc-v-"));
-  const app = createApp({ dataDir, llm });
+  const app = createApp({ dataDir, llm, env });
   await app.onboard(FIXTURE.replace(/\.json$/, ".txt"));
   app.approve();
   return { app, dataDir };
@@ -84,7 +84,72 @@ test("Vercel AI SDK loop: model tool calls run the shared tools; failures fall b
   const b = await liveApp(broken);
   const c = await b.app.handler.startCall("+1555");
   assert.match((await b.app.handler.onUtterance(c.callId, "a small margherita")).reply, /Got it: 12 inch Margherita/);
-  assert.match(b.app.calls.get(c.callId)!.turns[0].planner, /broken -> local \(LLM timeout\)/);
+  assert.match(b.app.calls.get(c.callId)!.turns[0].planner, /broken -> rules \(model error: LLM timeout\)/);
+});
+
+// --- Model failure -> the rules planner takes over mid-call and still finishes the order ---
+const scripted = (name: string, turns: Array<(tools: Record<string, (a: any) => Promise<any>>) => Promise<string>>): LlmAdapter => {
+  let i = 0;
+  return { name, extractMenu: async () => { throw new Error("n/a"); }, runTurn: async ({ tools }) => ({ text: await turns[Math.min(i++, turns.length - 1)](tools), usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } }) };
+};
+async function callWith(llm: LlmAdapter, said: string[], env: Record<string, string> = {}) {
+  const { app } = await liveApp(llm, env);
+  const { callId } = await app.handler.startCall("+15550100123");
+  const replies: string[] = [];
+  for (const t of said) replies.push((await app.handler.onUtterance(callId, t)).reply);
+  return { app, call: app.calls.get(callId)!, replies };
+}
+const FLOW = ["a large margherita with pepperoni", "that's all", "yes"];
+
+test("fallback: model claims the order is placed when nothing was submitted -> rules take over, order still placed", async () => {
+  const liar = scripted("liar", [async (t) => { await t.add_item({ itemId: "margherita", choiceIds: ["16-inch", "pepperoni"] }); return "Great, your order is on its way!"; }]);
+  const { app, call, replies } = await callWith(liar, FLOW);
+  assert.match(call.turns[0].planner, /liar -> rules \(claimed the order was placed/);
+  assert.equal(call.turns[0].handoff?.to, "rules");
+  assert.equal(call.fallback?.atTurn, 1);
+  assert.match(replies[0], /Got it: 16 inch Margherita with pepperoni/); // the model's add was rolled back, not doubled
+  assert.equal(call.turns[1].planner, "rules (fallback)"); // sticky for the rest of the call
+  assert.match(replies[2], /Order #1001, \$23\.00/);
+  assert.equal(app.state().orders.length, 1);
+  assert.equal(app.state().orders[0].lines.length, 1);
+});
+
+test("fallback: empty reply, empty-cart claim, or N rejected tool calls each trigger the handoff", async () => {
+  const empty = await callWith(scripted("mute", [async () => ""]), FLOW);
+  assert.match(empty.call.turns[0].handoff!.reason, /empty reply/);
+  assert.equal(empty.app.state().orders.length, 1);
+
+  const wrong = await callWith(scripted("wrong", [async (t) => { await t.add_item({ itemId: "margherita", choiceIds: ["16-inch", "pepperoni"] }); return "Your cart is empty right now."; }]), FLOW);
+  assert.match(wrong.call.turns[0].handoff!.reason, /claimed the cart was empty with 1 item/);
+  assert.equal(wrong.app.state().orders.length, 1);
+
+  // The server refuses each of these (not what the caller said); at N=2 the second refusal hands off.
+  const bad = scripted("fumbler", [async (t) => { await t.add_item({ itemId: "tiramisu" }); await t.add_item({ itemId: "wild-mushroom", choiceIds: ["16-inch"] }); return "Added."; }]);
+  const rej = await callWith(bad, FLOW, { FALLBACK_REJECTS: "2" });
+  assert.match(rej.call.turns[0].handoff!.reason, /server rejected 2 of the model's tool calls/);
+  assert.equal(rej.app.state().orders.length, 1);
+  assert.equal(rej.app.state().orders[0].lines[0].itemId, "margherita");
+});
+
+test("fallback: a stalled model (turn timeout) hands off; FALLBACK=off keeps the old per-turn behavior", async () => {
+  process.env.LLM_TURN_TIMEOUT_MS = "50";
+  try {
+    const slow: LlmAdapter = { name: "slow", extractMenu: async () => { throw new Error("n/a"); }, runTurn: createAiSdkTurn(new MockLanguageModelV4({ doGenerate: ({ abortSignal }: any) => new Promise((_, rej) => abortSignal?.addEventListener("abort", () => rej(abortSignal.reason))) } as any)) };
+    const r = await callWith(slow, FLOW);
+    assert.match(r.call.turns[0].handoff!.reason, /stalled past 50 ms/);
+    assert.equal(r.app.state().orders.length, 1);
+  } finally { delete process.env.LLM_TURN_TIMEOUT_MS; }
+  const off = await callWith(scripted("liar", [async () => "Your order is on its way!"]), FLOW, { FALLBACK: "off" });
+  assert.equal(off.call.fallback, undefined);
+  assert.equal(off.app.state().orders.length, 0);
+});
+
+test("fallback: a model that answers a Spanish caller in English is handed off, and the rules finish in Spanish", async () => {
+  const eng = scripted("english", [async () => "Sure, what size would you like?"]);
+  const r = await callWith(eng, ["Quisiera una margherita grande con pepperoni", "Eso es todo", "Sí, correcto"]);
+  assert.match(r.call.turns[0].handoff!.reason, /English to a Spanish caller/);
+  assert.match(r.replies[0], /Anotado: Margherita de 16 pulgadas con pepperoni/);
+  assert.match(r.replies[2], /Pedido número 1001/);
 });
 
 test("eval harness: all scenarios pass with the local planner, with latency recorded", async () => {

@@ -21,7 +21,8 @@ from faster_whisper import WhisperModel
 ap = argparse.ArgumentParser()
 ap.add_argument("--voices", default="./voices")
 ap.add_argument("--default-voice", default="en_US-lessac-medium")
-ap.add_argument("--whisper", default="base.en")
+ap.add_argument("--whisper", default="base", help="multilingual (base) to hear Spanish; base.en is English only")
+ap.add_argument("--es-voice", default="es_MX-ald-medium", help="Piper voice used for Spanish replies when the request voice is 'auto'")
 ap.add_argument("--port", type=int, default=8000)
 args = ap.parse_args()
 
@@ -33,6 +34,12 @@ def voice(name):
         voices[name] = PiperVoice.load(os.path.join(args.voices, f"{name}.onnx"))
     return voices[name]
 voice(args.default_voice)
+
+ES_WORDS = {"el","la","los","las","un","una","unos","unas","de","con","y","para","por","que","es","en","su","le","hola","gracias","pedido","quiero","quisiera","grande","pequena","pequeña","si","sí","listo","algo","mas","más","aqui","aquí","favor","todo","eso","tu","ud","usted","enviamos","llamar","llamada","bienvenido"}
+def looks_spanish(text):
+    t = text.lower()
+    if any(ch in t for ch in "¿¡ñáéíóúü"): return True
+    return sum(w.strip(".,!?") in ES_WORDS for w in t.split()) >= 2
 
 def wav_to_16k(data):
     """WAV bytes -> 16 kHz mono float32 (decoded here; avoids PyAV)."""
@@ -62,14 +69,23 @@ class H(BaseHTTPRequestHandler):
             msg = BytesParser(policy=HTTP).parsebytes(b"content-type: " + self.headers["content-type"].encode() + b"\r\n\r\n" + body)
             parts = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in msg.iter_parts()}
             prompt = (parts.get("prompt") or b"").decode() or None  # menu words bias recognition ("Margherita")
-            segs, _ = whisper.transcribe(wav_to_16k(parts["file"]), language="en", beam_size=1, temperature=0.0,
+            audio = wav_to_16k(parts["file"])
+            lang = "en"
+            if not args.whisper.endswith(".en"):
+                # Pick between English and Spanish only: whisper's open-set detection is flaky on 2-second clips.
+                _, _, probs = whisper.detect_language(audio)
+                p = dict(probs)
+                lang = "es" if p.get("es", 0) > p.get("en", 0) else "en"
+            segs, _ = whisper.transcribe(audio, language=lang, beam_size=1, temperature=0.0,
                                          condition_on_previous_text=False, initial_prompt=prompt, vad_filter=False)
             text = " ".join(s.text.strip() for s in segs).strip()
-            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms: {text!r}\n")
-            return self._json(200, {"text": text})
+            sys.stderr.write(f"[voice-local] stt {1000*(time.perf_counter()-t):.0f} ms [{lang}]: {text!r}\n")
+            return self._json(200, {"text": text, "language": lang})
         if self.path.endswith("/audio/speech"):
             req = json.loads(body or b"{}")
-            v = voice(req.get("voice", args.default_voice))
+            name = req.get("voice", args.default_voice)
+            if name == "auto": name = args.es_voice if looks_spanish(req.get("input", "")) else args.default_voice
+            v = voice(name)
             out = pcm(v, req.get("input", ""))
             if req.get("response_format") == "wav":
                 buf = io.BytesIO()

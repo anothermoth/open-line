@@ -72,8 +72,7 @@ async function speak(raw: Int16Array) {
 const silence = async (ms: number) => { for (let i = 0; i < ms / 10; i++) await source.captureFrame(new AudioFrame(new Int16Array(chunk), SR, 1, chunk)); };
 const quietFor = async (ms: number, max: number) => { const s = performance.now(); while (performance.now() - s < max) { if (lastAgentAudio && performance.now() - lastAgentAudio > ms && firstAgentAfter !== Infinity) return; await silence(100); } };
 
-await silence(1000);
-await quietFor(1200, 15000); // let the greeting finish
+await silence(1500); // the worker doesn't speak first: the caller starts after a beat
 const results: { line: string; v2vMs: number | null }[] = [];
 for (const line of lines) {
   const pcm = await synth(line);
