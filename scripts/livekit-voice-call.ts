@@ -4,7 +4,7 @@
 //   LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita" "that's all" "yes"
 import { AccessToken, AgentDispatchClient } from "livekit-server-sdk";
 import { Room, RoomEvent, AudioSource, AudioFrame, AudioStream, LocalAudioTrack, TrackPublishOptions, TrackSource, TrackKind } from "@livekit/rtc-node";
-import { writeFileSync, readFileSync, readdirSync, existsSync } from "node:fs";
+import { writeFileSync, readFileSync, readdirSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const url = process.env.LIVEKIT_URL ?? "ws://127.0.0.1:7880";
@@ -111,6 +111,42 @@ function mix(pcm: Int16Array, start: number) {
   end = Math.max(end, start + pcm.length);
 }
 
+/** Pack a wall-clock agent buffer into contiguous turns, dropping mid-speech holes from late frames. */
+function packTurns(buf: Float32Array, gapMs = 400): { pcm: Float32Array }[] {
+  const gap = Math.floor((gapMs / 1000) * SR), turns: { pcm: Float32Array }[] = [];
+  let i = 0;
+  const loud = (k: number) => Math.abs(buf[k]) > 0.02;
+  while (i < buf.length) {
+    while (i < buf.length && !loud(i)) i++;
+    if (i >= buf.length) break;
+    let j = i, last = i;
+    while (j < buf.length) {
+      if (loud(j)) last = j;
+      else if (j - last > gap) break;
+      j++;
+    }
+    const slice = buf.subarray(i, last + 1);
+    // Copy only the loud run, already contiguous in this slice — but the slice may still contain
+    // short holes. Collapse runs of zeros longer than 2 ms by dropping them (don't insert silence).
+    const out: number[] = [];
+    const drop = Math.floor(0.002 * SR);
+    let z = 0;
+    for (let k = 0; k < slice.length; k++) {
+      if (Math.abs(slice[k]) < 1e-8) { z++; if (z <= drop) out.push(0); }
+      else { z = 0; out.push(slice[k]); }
+    }
+    turns.push({ pcm: Float32Array.from(out) });
+    i = j;
+  }
+  return turns;
+}
+function floatToI16(x: Float32Array): Int16Array {
+  const o = new Int16Array(x.length);
+  for (let i = 0; i < x.length; i++) o[i] = Math.max(-32767, Math.min(32767, Math.round(x[i] * 32767)));
+  return o;
+}
+
+
 const roomName = `voice-${Date.now()}`;
 await new AgentDispatchClient(url.replace(/^ws/, "http"), key, secret).createDispatch(roomName, process.env.AGENT_NAME ?? "owner-clone");
 const tok = new AccessToken(key, secret, { identity: me });
@@ -204,6 +240,7 @@ for (const s of said) console.log("  " + s);
 timeline.fill(0); end = 0;
 const agents = said.filter((s) => s.startsWith("agent: ")).map((s) => s.slice(7)).filter((x, i, a) => x !== a[i - 1]);
 const cues: { who: string; text: string; startMs: number; voice: string }[] = [];
+const agentPcms: { startMs: number; pcm: Int16Array }[] = [];
 for (let i = 0; i < results.length; i++) {
   const recorded = callerSource[i]?.startsWith("recorded");
   const cv = recorded ? callerSource[i] : soundtrackVoice(spec[i].voice ?? voiceName, results[i].line);
@@ -217,47 +254,69 @@ for (let i = 0; i < results.length; i++) {
   const av = soundtrackVoice(agentVoice, text);
   const aPcm = await synth(text, av);
   mix(aPcm, Math.floor((startMs / 1000) * SR));
+  agentPcms.push({ startMs, pcm: aPcm });
   cues.push({ who: "agent", text, startMs, voice: av });
   console.log(`clean-mix agent @ ${startMs} ms [${av}]: ${text.slice(0, 80)}`);
 }
 let agentSource = "none";
-if (RAW_AGENT) {
-  // Preferred: Gemini's native 24 kHz PCM, one file per reply, aligned so its first loud sample lands where the caller heard it start.
-  const files = AUDIO_DUMP && existsSync(AUDIO_DUMP) ? readdirSync(AUDIO_DUMP).filter((f) => f.startsWith(`${roomName}-turn-`) && f.endsWith(".pcm")).sort((a, b) => Number(a.match(/turn-(\d+)/)![1]) - Number(b.match(/turn-(\d+)/)![1])) : [];
-  const replied = results.filter((r) => r.agentStartMs != null);
-  if (files.length && files.length === replied.length) {
-    files.forEach((f, k) => {
-      const b = readFileSync(`${AUDIO_DUMP}/${f}`);
-      const pcm24 = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
-      let lead = 0; while (lead < pcm24.length && Math.abs(pcm24[lead]) < 600) lead++;
-      const startSample = Math.round(((replied[k].agentStartMs! / 1000) * SR) - (lead / 24000) * SR);
-      // Level-match to the Kokoro voices (active-speech RMS ~0.075) so the segments sit together before the final loudnorm.
-      let acc = 0, cnt = 0; for (const v of pcm24) if (Math.abs(v) > 800) { acc += (v / 32768) ** 2; cnt++; }
-      const gain = Math.min(4, Math.max(0.5, 0.075 / Math.sqrt(acc / Math.max(1, cnt))));
-      const peak = pcm24.reduce((m, v) => Math.max(m, Math.abs(v)), 1) / 32768;
-      const g = Math.min(gain, 0.9 / peak);
-      mix(to48k(pcm24.map((v) => Math.round(v * g)) as unknown as Int16Array, 24000), Math.max(0, startSample));
-    });
-    agentSource = `gemini-native-24k (${files.length} replies)`;
-  } else {
-    if (AUDIO_DUMP) console.log(`warning: ${files.length} native Gemini audio files for ${replied.length} replies; using the room audio instead`);
-    for (let i = 0; i < agentEnd; i++) timeline[i] += agentTrack[i]; end = Math.max(end, agentEnd);
-    agentSource = "livekit-room-audio";
-  }
-  console.log(`agent audio source: ${agentSource}`);
-}
-if (noise) { for (let i = 0; i < end; i++) timeline[i] += noise[i % noise.length] * noiseGain; } // the bed, as the agent heard it
 if (process.env.CALL_WAV) {
   const cuePath = process.env.CALL_WAV.replace(/\.wav$/, ".cues.json");
-  writeFileSync(cuePath, JSON.stringify({ results, cues, agents, agentSource, noise: process.env.NOISE ?? "none", snrDb: noise ? Number(process.env.SNR_DB ?? 10) : null }, null, 2));
-  const pcm = Buffer.alloc(end * 2);
-  for (let i = 0; i < end; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(timeline[i] * 32767))), i * 2);
-  const h = Buffer.alloc(44);
-  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
-  writeFileSync(process.env.CALL_WAV, Buffer.concat([h, pcm]));
-  console.log(`recording: ${process.env.CALL_WAV} (${(end / SR).toFixed(1)} s)`);
+  // Float32 render (scripts/audio-mix.py): per-stem gain + true-peak limiter, no int16 until the WAV is written.
+  const tmp = process.env.CALL_WAV.replace(/\.wav$/, ".stems");
+  mkdirSync(tmp, { recursive: true });
+  const stems: { role: string; startMs: number; rate: number; file: string; alignLead?: boolean; filler?: string; fillerRate?: number }[] = [];
+  const writePcm = (name: string, pcm: Int16Array, rate = SR) => {
+    const f = `${tmp}/${name}.pcm`; writeFileSync(f, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength)); return { file: f, rate };
+  };
+  for (let i = 0; i < results.length; i++) {
+    const { file, rate } = writePcm(`guest-${i}`, pcms[i]);
+    stems.push({ role: "guest", startMs: results[i].callerStartMs, rate, file });
+  }
+  if (RAW_AGENT) {
+    const dirs = [AUDIO_DUMP, process.env.GEMINI_AUDIO_DUMP, "/workspace/open-line-work/gdump", "/tmp/gdump"].filter((d): d is string => !!d);
+    let files: string[] = [];
+    for (const d of dirs) {
+      if (!existsSync(d)) continue;
+      const cand = readdirSync(d).filter((f) => f.startsWith(`${roomName}-turn-`) && f.endsWith(".pcm") && !f.includes("interrupted"))
+        .sort((a, b) => Number(a.match(/turn-(\d+)/)![1]) - Number(b.match(/turn-(\d+)/)![1])).map((f) => `${d}/${f}`);
+      if (cand.length) { files = cand; break; }
+    }
+    const replied = results.filter((r) => r.agentStartMs != null);
+    const fillerEs = ["/workspace/open-line-work/fillers/Sulafat-es.pcm", "/workspace/open-line-demo/gemini-fillers/Sulafat-es.pcm"].find((f) => existsSync(f));
+    const fillerEn = ["/workspace/open-line-work/fillers/Sulafat-en.pcm", "/workspace/open-line-demo/gemini-fillers/Sulafat-en.pcm"].find((f) => existsSync(f));
+    const es = /[¿¡ñáéíóúü]|\b(hola|quisiera|pedido|gracias|correcto|todo|grande)\b/i.test(results[0]?.line ?? "");
+    if (files.length && files.length === replied.length) {
+      const filler = es ? fillerEs : fillerEn;
+      files.forEach((f, k) => stems.push({ role: "agent", startMs: replied[k].agentStartMs!, rate: 24000, file: f, alignLead: true, ...(filler ? { filler, fillerRate: 24000 } : {}) }));
+      agentSource = `gemini-native-24k (${files.length} replies)`;
+    } else {
+      if (AUDIO_DUMP || files.length) console.log(`warning: ${files.length} native Gemini audio files for ${replied.length} replies; packing room audio (no wall-clock zeros)`);
+      // Pack received frames into contiguous turns (split on 400 ms of quiet). Placing by wall clock used to
+      // insert mid-speech digital silence whenever a LiveKit frame arrived late.
+      const packed = packTurns(agentTrack.subarray(0, agentEnd));
+      packed.forEach((t, k) => {
+        if (k >= replied.length) return;
+        const { file, rate } = writePcm(`agent-room-${k}`, floatToI16(t.pcm), SR);
+        stems.push({ role: "agent", startMs: replied[k].agentStartMs!, rate, file, alignLead: true });
+      });
+      agentSource = `livekit-room-audio-packed (${Math.min(packed.length, replied.length)} turns)`;
+    }
+    console.log(`agent audio source: ${agentSource}`);
+  } else {
+    agentPcms.forEach((t, k) => {
+      const { file, rate } = writePcm(`agent-${k}`, t.pcm);
+      stems.push({ role: "agent", startMs: t.startMs, rate, file });
+    });
+    agentSource = "kokoro-rerrender";
+  }
+  writeFileSync(cuePath, JSON.stringify({ results, cues, agents, agentSource, noise: process.env.NOISE ?? "none", snrDb: noise ? Number(process.env.SNR_DB ?? 10) : null, room: roomName }, null, 2));
+  const job: any = { stems };
+  if (noise) job.noise = { file: (process.env.NOISE ?? "").includes("/") ? process.env.NOISE : `${process.env.NOISE_DIR ?? "noise-cache"}/${process.env.NOISE}.pcm`, rate: 48000, gain: noiseGain };
+  writeFileSync(`${tmp}/job.json`, JSON.stringify(job, null, 2));
+  execFileSync("python3", ["scripts/audio-mix.py", "render-call", `${tmp}/job.json`, process.env.CALL_WAV], { stdio: "inherit" });
+  console.log(`recording: ${process.env.CALL_WAV}`);
 }
+
 console.log(JSON.stringify({ room: roomName, results }));
 await room.disconnect();
 process.exit(0);

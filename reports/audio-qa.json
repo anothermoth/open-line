@@ -1,0 +1,303 @@
+[
+  {
+    "name": "hard-call",
+    "path": "/workspace/open-line-demo/call-en.wav",
+    "start": null,
+    "duration": 42.876,
+    "sample_peak": 0.84152,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -1.5,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -16.4,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -16.4,
+      "LRA": 6.6,
+      "sample_peak": null,
+      "true_peak": -1.5
+    }
+  },
+  {
+    "name": "gemini-es",
+    "path": "/workspace/open-line-demo/call-gemini.wav",
+    "start": null,
+    "duration": 41.596,
+    "sample_peak": 0.84137,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -1.5,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -16.0,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -16.0,
+      "LRA": 7.9,
+      "sample_peak": null,
+      "true_peak": -1.5
+    }
+  },
+  {
+    "name": "fallback",
+    "path": "/workspace/open-line-demo/call-fallback.wav",
+    "start": null,
+    "duration": 39.365,
+    "sample_peak": 0.84137,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -1.5,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -16.4,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -16.4,
+      "LRA": 10.0,
+      "sample_peak": null,
+      "true_peak": -1.5
+    }
+  },
+  {
+    "name": "demo program",
+    "path": "/workspace/open-line-demo/demo.mp4",
+    "start": null,
+    "duration": 208.341,
+    "sample_peak": 0.86498,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -4.3,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -15.9,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -15.9,
+      "LRA": 8.0,
+      "sample_peak": null,
+      "true_peak": -4.3
+    }
+  },
+  {
+    "name": "demo:hard-call",
+    "path": "/workspace/open-line-demo/demo.mp4",
+    "start": 1.761,
+    "duration": 42.876,
+    "sample_peak": 0.85096,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -4.4,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -15.9,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -15.9,
+      "LRA": 5.9,
+      "sample_peak": null,
+      "true_peak": -4.4
+    }
+  },
+  {
+    "name": "demo:gemini-es",
+    "path": "/workspace/open-line-demo/demo.mp4",
+    "start": 55.112,
+    "duration": 41.596,
+    "sample_peak": 0.86498,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -4.3,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -15.8,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -15.8,
+      "LRA": 7.8,
+      "sample_peak": null,
+      "true_peak": -4.3
+    }
+  },
+  {
+    "name": "demo:fallback",
+    "path": "/workspace/open-line-demo/demo.mp4",
+    "start": 116.4,
+    "duration": 39.36499999999998,
+    "sample_peak": 0.84741,
+    "checks": {
+      "clipped_samples": {
+        "value": 0,
+        "pass": true,
+        "want": "0"
+      },
+      "true_peak_dBTP": {
+        "value": -4.4,
+        "pass": true,
+        "want": "<= -1.0"
+      },
+      "mid_speech_gaps_ge_5ms": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "gaps": []
+      },
+      "discontinuities": {
+        "value": 0,
+        "pass": true,
+        "want": "0",
+        "jumps": []
+      },
+      "loudness_LUFS": {
+        "value": -16.2,
+        "pass": true,
+        "want": "-16.0 \u00b1 1.0"
+      }
+    },
+    "ok": true,
+    "ebur": {
+      "I": -16.2,
+      "LRA": 9.0,
+      "sample_peak": null,
+      "true_peak": -4.4
+    }
+  }
+]

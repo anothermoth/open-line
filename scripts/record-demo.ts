@@ -4,7 +4,7 @@
 // second worker: AGENT_NAME=open-line-gemini OPEN_LINE_VOICE=gemini-live GEMINI_API_KEY=... (skip it with GEMINI_SEGMENT=off).
 //   OUT_DIR=/workspace/open-line-demo node scripts/record-demo.ts
 import { spawn, execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const OUT = process.env.OUT_DIR ?? "/workspace/open-line-demo";
@@ -120,7 +120,7 @@ if (process.env.GEMINI_SEGMENT !== "off") {
   await cap(`<b>Gemini Live</b> (opt-in, <code>OPEN_LINE_VOICE=gemini-live</code>): native audio in and out (${process.env.GEMINI_LIVE_MODEL ?? "gemini-2.5-flash-native-audio-latest"}). Same tools, same read-back + yes, same idempotent submit. The agent voice you hear is <b>Gemini's own audio</b> (native 24 kHz PCM from the model stream, voice ${process.env.GEMINI_VOICE ?? "Sulafat"}); the caller is Kokoro (em_alex), re-rendered at the real timing.`);
   await sleep(2500);
   const before = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => new Set(st.orders.map((o: any) => o.id)));
-  gem = await spokenCall({ name: "gemini", call: demoCall("demo-gemini-es"), env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? "/tmp/gdump" },
+  gem = await spokenCall({ name: "gemini", call: demoCall("demo-gemini-es"), env: { AGENT_NAME: "open-line-gemini", RAW_AGENT: "1", REPLY_TIMEOUT_MS: "20000", QUIET_MS: "2500", GEMINI_AUDIO_DUMP: process.env.GEMINI_AUDIO_DUMP ?? (existsSync("/workspace/open-line-work/gdump") ? "/workspace/open-line-work/gdump" : "/tmp/gdump") },
     captions: [[0, "tr", "Caller orders in Spanish. Gemini calls <code>add_item</code> twice; the server checks every item against the menu and the caller's own words."], [17, "tr", "<code>confirm_order</code> returns the read-back; Gemini reads it out and waits for a yes. It cannot submit before that."], [27, "tickets", "Yes → <code>submit_order</code> → ticket in the kitchen, pay link texted."]] });
   const after = await fetch(APP + "/api/state").then((r) => r.json()).then((st: any) => st.orders);
   const fresh = after.filter((o: any) => !before.has(o.id));
@@ -222,35 +222,29 @@ await sleep(3000);
 recording = false; await grab; chrome.kill();
 
 // Assemble: each frame shown until the next one's timestamp; each call's audio placed at its real start time.
+// Video frames are concatenated as before; audio is mixed and limited in float32 (scripts/audio-mix.py) and then QA'd.
 const list = frames.map((f, i) => `file '${f.file}'\nduration ${(((frames[i + 1]?.t ?? f.t + 500) - f.t) / 1000).toFixed(3)}`).join("\n") + `\nfile '${frames.at(-1)!.file}'\n`;
 writeFileSync(join(OUT, "frames.txt"), list);
-const inputs = clips.flatMap((c) => ["-i", c.file]);
-const delays = clips.map((c, i) => `[${i + 1}:a]adelay=${c.startMs}|${c.startMs}[a${i}]`).join(";");
-const mixIn = clips.map((_, i) => `[a${i}]`).join("");
-const mixed = join(OUT, "demo-mixed.mkv");
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(OUT, "frames.txt"), ...inputs,
-  "-filter_complex", `[0:v]scale=1280:800,fps=15,format=yuv420p[v];${delays};${mixIn}amix=inputs=${clips.length}:normalize=0:duration=longest,apad,aresample=48000[a]`, "-map", "[v]", "-map", "[a]", "-shortest",
-  "-c:v", "libx264", "-preset", "veryslow", "-crf", "30", "-tune", "stillimage", "-c:a", "pcm_s16le", mixed]);
-// Two-pass loudnorm (-16 LUFS, true peak <= -1.5 dBTP), a peak limiter as a safety net, then AAC at 192 kbps / 48 kHz.
-// A -66 dB pink-noise bed (uncorrelated left/right, inaudible next to speech at -16 LUFS) is mixed in after loudnorm, and the
-// speech goes out dual-mono (-3 dB per side, so the stereo loudness stays at -16 LUFS) in a stereo AAC stream: ffmpeg's native AAC encoder does not run constant-bitrate on band-limited
-// speech with digital silence (mono came out at ~100-135 kbps of a 192k target, whatever the noise level); with the bed in stereo
-// it really runs at ~192 kbps. ffprobe's bit_rate is printed below.
-const probe = spawnSync("ffmpeg", ["-i", mixed, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
-const err = String(probe.stderr ?? "");
-const j = err.slice(err.lastIndexOf("{"), err.lastIndexOf("}") + 1);
-let ln = "loudnorm=I=-16:TP=-1.5:LRA=11";
-try {
-  const p2 = JSON.parse(j);
-  ln = `loudnorm=I=-16:TP=-1.5:LRA=11:measured_I=${p2.input_i}:measured_TP=${p2.input_tp}:measured_LRA=${p2.input_lra}:measured_thresh=${p2.input_thresh}:offset=${p2.target_offset}:linear=true`;
-} catch {}
 const outFile = join(OUT, "demo.mp4");
-execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", mixed, "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1:seed=1", "-f", "lavfi", "-i", "anoisesrc=c=pink:r=48000:a=1:seed=2",
-  "-filter_complex", `[0:a]${ln},alimiter=limit=0.89:level=disabled,aresample=48000,pan=stereo|c0=0.7071*c0|c1=0.7071*c0[v];[1:a]volume=-66dB[n1];[2:a]volume=-66dB[n2];[n1][n2]amerge=inputs=2[n];[v][n]amix=inputs=2:normalize=0:duration=first[a]`,
-  "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", outFile]);
+const clipArgs = clips.flatMap((c) => ["--clip", `${c.file}:${c.startMs}`]);
+execFileSync("python3", ["scripts/audio-mix.py", "encode-demo", "--frames", join(OUT, "frames.txt"), ...clipArgs, "--out", outFile], { stdio: "inherit" });
+const qaOut = "/workspace/owner-clone/reports/audio-qa.md";
+const stemName = (f: string) => f.includes("gemini") ? "gemini-es" : f.includes("fallback") ? "fallback" : "hard-call";
+const qaArgs = ["scripts/audio-qa.py", "--target", "-16", "--out", qaOut,
+  ...clips.flatMap((c) => ["--stem", `${stemName(c.file)}=${c.file}`]),
+  "--mp4", outFile,
+  ...clips.flatMap((c) => {
+    const durMs = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", c.file], { encoding: "utf8" }).trim()) * 1000;
+    return ["--segment", `demo:${stemName(c.file)}=${c.startMs}:${c.startMs + durMs}`];
+  }),
+];
+const qa = spawnSync("python3", qaArgs, { encoding: "utf8" });
+process.stdout.write(qa.stdout ?? ""); process.stderr.write(qa.stderr ?? "");
+if (qa.status) { console.log("AUDIO QA FAILED — see", qaOut); process.exit(4); }
 const abr = Number(execFileSync("ffprobe", ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=bit_rate", "-of", "csv=p=0", outFile], { encoding: "utf8" }).trim());
 const ebu = String(spawnSync("ffmpeg", ["-i", outFile, "-af", "ebur128=peak=true", "-f", "null", "-"], { encoding: "utf8" }).stderr ?? "");
 const sum = ebu.slice(ebu.lastIndexOf("Summary:"));
-console.log("audio bit_rate", abr, "| integrated", sum.match(/I:\s+(-?[\d.]+) LUFS/)?.[1], "LUFS | true peak", sum.match(/Peak:\s+(-?[\d.]+) dBFS/)?.[1], "dBFS");
-console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, audioBitrate: abr, v2v: { en: en.v2v, gemini: gem.v2v, fallback: fb.v2v }, clips, loudnorm: ln }));
+const tp = sum.match(/True peak:[\s\S]*?Peak:\s+(-?[\d.]+) dBFS/);
+console.log("audio bit_rate", abr, "| integrated", sum.match(/I:\s+(-?[\d.]+) LUFS/)?.[1], "LUFS | true peak", tp?.[1], "dBFS");
+console.log(JSON.stringify({ frames: frames.length, seconds: frames.at(-1)!.t / 1000, importSecs, audioBitrate: abr, v2v: { en: en.v2v, gemini: gem.v2v, fallback: fb.v2v }, clips }));
 process.exit(0);
