@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
   "label": "local agent eval",
-  "message": "10/10 scenarios",
+  "message": "14/14 scenarios",
   "color": "brightgreen",
-  "passed": 10,
-  "scenarios": 10,
+  "passed": 14,
+  "scenarios": 14,
   "byLanguage": {
     "en": {
-      "scenarios": 8,
-      "passed": 8
+      "scenarios": 11,
+      "passed": 11
     },
     "es": {
-      "scenarios": 2,
-      "passed": 2
+      "scenarios": 3,
+      "passed": 3
     }
   }
 }

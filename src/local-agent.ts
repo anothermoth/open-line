@@ -46,6 +46,16 @@ export async function localTurn(text: string, call: Call, menu: Menu, t: Tools):
     const r = await t.add_item({ ...call.pending, choiceIds: [...call.pending.choiceIds, ...matchChoices(textNorm, groups)] });
     return say(r) + (r.status === "added" ? NEXT : "");
   }
+  const addItems = async (lines: typeof items) => {
+    const added: string[] = [], other: string[] = [];
+    const head = () => (added.length ? (es ? `Perfecto, ${spokenList(added, "es")}. ` : `Sure, ${spokenList(added)}. `) : "") + other.join(" ");
+    for (const l of lines) {
+      const r = await t.add_item(l);
+      if (r.status === "added") added.push(r.added); else other.push(say(r));
+      if (r.status === "needs_choice") return head().trim();
+    }
+    return head().trim() + NEXT;
+  };
   switch (plan.intent) {
     case "handoff": return say(await t.transfer_to_staff({ reason: text }));
     case "hours": return say(await t.get_hours({}));
@@ -56,32 +66,40 @@ export async function localTurn(text: string, call: Call, menu: Menu, t: Tools):
       const parts = cats.slice(0, 4).map((c) => (es ? `${c.toLowerCase()} como ${some(c)}` : `${c.toLowerCase()} like ${some(c)}`));
       return es ? `Tenemos ${spokenList(parts, "es")}. ¿Qué se le antoja?` : `We've got ${spokenList(parts)}. What sounds good?`;
     }
-    case "add": {
-      const added: string[] = [], other: string[] = [];
-      const head = () => (added.length ? (es ? `Perfecto, ${spokenList(added, "es")}. ` : `Sure, ${spokenList(added)}. `) : "") + other.join(" ");
-      for (const l of items) {
-        const r = await t.add_item(l);
-        if (r.status === "added") added.push(r.added); else other.push(say(r));
-        if (r.status === "needs_choice") return head().trim();
-      }
-      return head().trim() + NEXT;
-    }
+    case "add": return addItems(items);
     case "remove": {
       const out: string[] = [];
       for (const l of items) out.push(say(await t.remove_item({ itemId: l.itemId })));
       return out.join(" ") + NEXT;
     }
     case "correct": {
-      const target = items[0]?.itemId ?? call.cart.at(-1)?.itemId;
+      const last = call.cart.at(-1);
+      const sorry = es ? "Claro, ¿qué le cambio?" : "Sure, what should I change?";
+      const ok = (r: any) => (r.status === "added" ? (es ? `Sin problema, entonces ${r.added}.` : `No problem, so ${r.added}.`) : say(r)) + (r.status === "added" ? NEXT : "");
+      if (!last) return items.length ? addItems(items) : sorry;
+      const target = items[0]?.itemId ?? last.itemId;
       const old = [...call.cart].reverse().find((l) => l.itemId === target);
-      if (!target || !old) return items.length ? localTurn(text.replace(/\b(actually|instead|mejor)\b/gi, ""), call, menu, t) : (es ? "Claro, ¿qué le cambio?" : "Sure, what should I change?");
+      if (!old) {
+        // A different dish ("actually, make that a margherita instead"): swap the last line, keep its size and count
+        // unless the caller gave new ones. Toppings belong to the old dish and are not carried over.
+        const groups = menu.items.find((i) => i.id === target)!.groups;
+        const sizeG = groups.find((g) => g.max === 1 && g.min > 0);
+        const keepSize = sizeG && !items[0].choiceIds.some((id) => sizeG.choices.some((c) => c.id === id)) ? last.choiceIds.filter((id) => sizeG.choices.some((c) => c.id === id)) : [];
+        const qtySaid = /\b(one|two|three|four|five|un|una|dos|tres|cuatro|cinco|[2-9])\b/i.test(text);
+        await t.remove_item({ itemId: last.itemId });
+        return ok(await t.add_item({ itemId: target, qty: qtySaid ? items[0].qty : last.qty, choiceIds: [...items[0].choiceIds, ...keepSize] }));
+      }
       const groups = menu.items.find((i) => i.id === target)!.groups;
       const fresh = items[0]?.choiceIds.length ? items[0].choiceIds : matchChoices(textNorm, groups);
+      // "Actually, make it three": a quantity correction on the same dish.
+      const n = textNorm.match(/ (one|two|three|four|five|six|uno|una|dos|tres|cuatro|cinco|seis|[1-9]) /)?.[1];
+      const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
+      const qty = items[0] && /\b(one|two|three|four|five|un|una|dos|tres|cuatro|cinco|[2-9])\b/i.test(text) ? items[0].qty : !items[0] && n ? NUM[n] ?? Number(n) : old.qty;
+      if (!fresh.length && qty === old.qty) return sorry;
       const touched = groups.filter((g) => g.max === 1 && g.choices.some((c) => fresh.includes(c.id)));
       const kept = old.choiceIds.filter((id) => !touched.some((g) => g.choices.some((c) => c.id === id)));
       await t.remove_item({ itemId: target });
-      const r = await t.add_item({ itemId: target, qty: old.qty, choiceIds: [...kept, ...fresh] });
-      return (r.status === "added" ? (es ? `Sin problema, entonces ${r.added}.` : `No problem, so ${r.added}.`) : say(r)) + NEXT;
+      return ok(await t.add_item({ itemId: target, qty, choiceIds: [...kept, ...fresh] }));
     }
     case "confirm":
     case "retry": return say(await t.submit_order({}));
