@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { CallHandler, CartLine, LlmAdapter, Menu, Order, PaymentsAdapter, PosAdapter, PricedLine, SmsAdapter, VoiceAdapter } from "./types.ts";
 import { build, DEFAULTS, ENV_KEYS, REGISTRY, type Kind } from "./registry.ts";
 import { onboard, type Draft } from "./onboarding.ts";
-import { createTools, type Call, type ToolCall, type ToolName, type TurnTrace } from "./tools.ts";
+import { createTools, toolSpecs, callerConfirmed, type Call, type ToolCall, type ToolName, type TurnTrace } from "./tools.ts";
 import { localTurn, say, systemPrompt } from "./local-agent.ts";
 import type { Outbox } from "./adapters/sms.ts";
 import { money } from "./util.ts";
@@ -109,12 +109,17 @@ export function createApp(opts: { dataDir: string; env?: Record<string, string |
     const log: ToolCall[] = [];
     const tools = createTools(toolDeps, call, log);
     let reply = "", planner = "local";
-    if (adapters.llm.runTurn) {
+    // Commit is deterministic: a yes to an unchanged read-back submits. The model never decides whether to charge.
+    if (callerConfirmed(call)) { reply = say(await tools.submit_order({})); planner = "commit-guard"; }
+    else if (adapters.llm.runTurn) {
       planner = adapters.llm.name;
       try {
-        const r = await adapters.llm.runTurn({ system: systemPrompt(m), history: call.history, text, tools });
+        const r = await adapters.llm.runTurn({ system: systemPrompt(m, call), history: call.history, text, tools, specs: toolSpecs(m) });
         conversationSpendUsd += r.usage.costUsd;
         reply = r.text.trim() || say(log.at(-1)?.result); // some models act without speaking
+        // Terminal actions get fixed wording so the model can't promise anything (prices, refunds) on the way out.
+        const terminal = log.findLast((c) => ["submitted", "already_submitted", "transferring"].includes(c.result?.status));
+        if (terminal) reply = say(terminal.result);
       } catch (err) {
         // Model or network failed mid-call: keep the caller moving on the deterministic path.
         planner = `${adapters.llm.name} -> local (${(err as Error).message.slice(0, 60)})`;

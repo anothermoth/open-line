@@ -71,8 +71,9 @@ export function rulesPlan(text: string, menu: Menu): { intent: RuleIntent; items
 export function describeLine(line: CartLine, menu: Menu): string {
   const item = menu.items.find((i) => i.id === line.itemId)!;
   const choices = item.groups.flatMap((g) => g.choices).filter((c) => line.choiceIds.includes(c.id));
-  const size = choices.filter((c) => /inch/.test(c.name)).map((c) => c.name + " ").join("");
-  const rest = choices.filter((c) => !/inch/.test(c.name)).map((c) => c.name.toLowerCase());
+  const isSize = (c: { id: string; name: string }) => /inch/.test(c.name) || item.groups.some((g) => g.id === "size" && g.choices.includes(c as any));
+  const size = choices.filter(isSize).map((c) => c.name + " ").join("");
+  const rest = choices.filter((c) => !isSize(c)).map((c) => c.name.toLowerCase());
   return `${line.qty > 1 ? line.qty + " " : ""}${size}${item.name}${rest.length ? " with " + rest.join(", ") : ""}`;
 }
 

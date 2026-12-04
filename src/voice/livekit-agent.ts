@@ -5,9 +5,9 @@ import { TOOL_SPECS } from "../tools.ts";
 
 export type ToolBackend = (name: string, args: unknown) => Promise<unknown>;
 
-export function buildLiveKitAgent(instructions: string, backend: ToolBackend) {
+export function buildLiveKitAgent(instructions: string, backend: ToolBackend, specs: Record<string, { description: string; schema: any }> = TOOL_SPECS) {
   const tools = Object.fromEntries(
-    Object.entries(TOOL_SPECS).map(([name, spec]) => [
+    Object.entries(specs).map(([name, spec]) => [
       name,
       llm.tool({ description: spec.description, parameters: spec.schema as any, execute: async (args: unknown) => JSON.stringify(await backend(name, args)) }),
     ]),

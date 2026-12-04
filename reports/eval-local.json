@@ -1,28 +1,28 @@
 {
   "planner": "local",
-  "ranAt": "2026-12-04T12:00:46.181Z",
+  "ranAt": "2026-12-04T12:57:50.725Z",
   "sloMs": 1000,
   "summary": {
     "scenarios": 8,
     "passed": 8,
     "orderCorrect": 8,
     "toolCorrect": 8,
-    "turns": 19,
+    "turns": 26,
     "latencyMs": {
       "plan": {
-        "p50": 0.1,
-        "p95": 1.14,
-        "max": 1.14
+        "p50": 0.25,
+        "p95": 0.6,
+        "max": 2.26
       },
       "tool": {
-        "p50": 0.27,
-        "p95": 1.8,
-        "max": 1.8
+        "p50": 0.29,
+        "p95": 1.79,
+        "max": 2.07
       },
       "total": {
-        "p50": 0.32,
-        "p95": 2.94,
-        "max": 2.94
+        "p50": 0.49,
+        "p95": 2.27,
+        "max": 4.33
       }
     },
     "sloBreaches": 0,
@@ -39,8 +39,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        2.94,
-        2.38
+        4.33,
+        1.1,
+        2.27
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -52,27 +53,54 @@
             "add_item:added",
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"pepperoni\",\"16-inch\"]}",
+            "{\"itemId\":\"tiramisu\",\"qty\":1,\"choiceIds\":[]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 1.14,
-            "tool": 1.8,
+            "plan": 2.26,
+            "tool": 2.07,
             "tts": null,
-            "total": 2.94
+            "total": 4.33
           }
         },
         {
           "caller": "That's all, place the order",
-          "agent": "You're all set. Order #1001, $31.50, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "agent": "That's 16 inch Margherita with pepperoni, and Tiramisu, $31.50 for pickup. Is that right?",
           "planner": "local",
           "tools": [
-            "submit_order:submitted"
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.73,
-            "tool": 1.65,
+            "plan": 0.47,
+            "tool": 0.63,
             "tts": null,
-            "total": 2.38
+            "total": 1.1
+          }
+        },
+        {
+          "caller": "Yes, that's right",
+          "agent": "You're all set. Order #1001, $31.50, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.48,
+            "tool": 1.79,
+            "tts": null,
+            "total": 2.27
           }
         }
       ]
@@ -86,9 +114,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.32,
-        0.39,
-        0.4
+        0.97,
+        0.93,
+        0.24,
+        0.49
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -99,12 +128,15 @@
           "tools": [
             "add_item:needs_choice"
           ],
+          "args": [
+            "{\"itemId\":\"hot-honey-pepperoni\",\"qty\":2,\"choiceIds\":[]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.21,
-            "tool": 0.11,
+            "plan": 0.44,
+            "tool": 0.53,
             "tts": null,
-            "total": 0.32
+            "total": 0.97
           }
         },
         {
@@ -114,27 +146,53 @@
           "tools": [
             "add_item:added"
           ],
-          "ms": {
-            "stt": null,
-            "plan": 0.32,
-            "tool": 0.07,
-            "tts": null,
-            "total": 0.39
-          }
-        },
-        {
-          "caller": "Yes, place the order",
-          "agent": "You're all set. Order #1001, $36.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
-          "planner": "local",
-          "tools": [
-            "submit_order:submitted"
+          "args": [
+            "{\"itemId\":\"hot-honey-pepperoni\",\"qty\":2,\"choiceIds\":[\"12-inch\"]}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.04,
-            "tool": 0.36,
+            "plan": 0.6,
+            "tool": 0.33,
             "tts": null,
-            "total": 0.4
+            "total": 0.93
+          }
+        },
+        {
+          "caller": "That's it, place the order",
+          "agent": "That's 2 12 inch Hot Honey Pepperoni, $36.00 for pickup. Is that right?",
+          "planner": "local",
+          "tools": [
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.16,
+            "tool": 0.08,
+            "tts": null,
+            "total": 0.24
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "You're all set. Order #1001, $36.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.12,
+            "tool": 0.37,
+            "tts": null,
+            "total": 0.49
           }
         }
       ]
@@ -148,8 +206,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.25,
-        0.33
+        0.58,
+        0.3,
+        0.48
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -161,27 +220,54 @@
             "add_item:added",
             "add_item:sold_out"
           ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}",
+            "{\"itemId\":\"tiramisu\",\"qty\":1,\"choiceIds\":[]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.12,
-            "tool": 0.13,
+            "plan": 0.3,
+            "tool": 0.28,
             "tts": null,
-            "total": 0.25
+            "total": 0.58
           }
         },
         {
           "caller": "Place the order",
-          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "agent": "That's 12 inch Margherita, $15.00 for pickup. Is that right?",
           "planner": "local",
           "tools": [
-            "submit_order:submitted"
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.03,
-            "tool": 0.3,
+            "plan": 0.23,
+            "tool": 0.07,
             "tts": null,
-            "total": 0.33
+            "total": 0.3
+          }
+        },
+        {
+          "caller": "Yes please",
+          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.16,
+            "tool": 0.32,
+            "tts": null,
+            "total": 0.48
           }
         }
       ]
@@ -195,9 +281,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.2,
-        0.5,
-        0.36
+        0.52,
+        1,
+        0.24,
+        0.53
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -208,12 +295,15 @@
           "tools": [
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.11,
-            "tool": 0.09,
+            "plan": 0.29,
+            "tool": 0.23,
             "tts": null,
-            "total": 0.2
+            "total": 0.52
           }
         },
         {
@@ -224,27 +314,54 @@
             "remove_item:removed",
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"margherita\"}",
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.13,
-            "tool": 0.37,
+            "plan": 0.3,
+            "tool": 0.7,
             "tts": null,
-            "total": 0.5
+            "total": 1
           }
         },
         {
           "caller": "Place the order",
-          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "agent": "That's 12 inch Margherita, $15.00 for pickup. Is that right?",
           "planner": "local",
           "tools": [
-            "submit_order:submitted"
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.04,
-            "tool": 0.32,
+            "plan": 0.19,
+            "tool": 0.05,
             "tts": null,
-            "total": 0.36
+            "total": 0.24
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.14,
+            "tool": 0.39,
+            "tts": null,
+            "total": 0.53
           }
         }
       ]
@@ -258,8 +375,8 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.18,
-        0.29
+        0.6,
+        0.42
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -270,12 +387,15 @@
           "tools": [
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.1,
-            "tool": 0.08,
+            "plan": 0.31,
+            "tool": 0.29,
             "tts": null,
-            "total": 0.18
+            "total": 0.6
           }
         },
         {
@@ -285,12 +405,15 @@
           "tools": [
             "transfer_to_staff:transferring"
           ],
+          "args": [
+            "{\"reason\":\"0\"}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.02,
-            "tool": 0.27,
+            "plan": 0.16,
+            "tool": 0.26,
             "tts": null,
-            "total": 0.29
+            "total": 0.42
           }
         }
       ]
@@ -304,9 +427,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.18,
-        0.37,
-        0.07
+        0.58,
+        0.2,
+        0.49,
+        0.35
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -317,27 +441,53 @@
           "tools": [
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"wild-mushroom\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.11,
-            "tool": 0.07,
+            "plan": 0.29,
+            "tool": 0.29,
             "tts": null,
-            "total": 0.18
+            "total": 0.58
           }
         },
         {
           "caller": "Place the order",
-          "agent": "You're all set. Order #1001, $19.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "agent": "That's 12 inch Wild Mushroom, $19.00 for pickup. Is that right?",
           "planner": "local",
           "tools": [
-            "submit_order:submitted"
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.03,
-            "tool": 0.34,
+            "plan": 0.15,
+            "tool": 0.05,
             "tts": null,
-            "total": 0.37
+            "total": 0.2
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "You're all set. Order #1001, $19.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.11,
+            "tool": 0.38,
+            "tts": null,
+            "total": 0.49
           }
         },
         {
@@ -347,12 +497,15 @@
           "tools": [
             "submit_order:already_submitted"
           ],
+          "args": [
+            "{}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.03,
-            "tool": 0.04,
+            "plan": 0.28,
+            "tool": 0.07,
             "tts": null,
-            "total": 0.07
+            "total": 0.35
           }
         }
       ]
@@ -366,8 +519,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.64,
-        0.04
+        0.88,
+        0.26,
+        0.16
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -378,12 +532,15 @@
           "tools": [
             "lookup_menu:ok"
           ],
+          "args": [
+            "{\"query\":\"Can I get a calzone?\"}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.26,
-            "tool": 0.38,
+            "plan": 0.48,
+            "tool": 0.4,
             "tts": null,
-            "total": 0.64
+            "total": 0.88
           }
         },
         {
@@ -393,12 +550,33 @@
           "tools": [
             "submit_order:empty_cart"
           ],
+          "args": [
+            "{}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.03,
+            "plan": 0.25,
             "tool": 0.01,
             "tts": null,
-            "total": 0.04
+            "total": 0.26
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "What would you like to order?",
+          "planner": "local",
+          "tools": [
+            "submit_order:empty_cart"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.16,
+            "tool": 0,
+            "tts": null,
+            "total": 0.16
           }
         }
       ]
@@ -412,8 +590,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.14,
-        0.32
+        0.51,
+        0.19,
+        0.46
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -424,27 +603,53 @@
           "tools": [
             "add_item:added"
           ],
+          "args": [
+            "{\"itemId\":\"tiramisu\",\"qty\":1,\"choiceIds\":[]}"
+          ],
           "ms": {
             "stt": null,
-            "plan": 0.08,
-            "tool": 0.06,
+            "plan": 0.27,
+            "tool": 0.24,
             "tts": null,
-            "total": 0.14
+            "total": 0.51
           }
         },
         {
           "caller": "Place the order",
-          "agent": "You're all set. Order #1001, $8.50, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "agent": "That's Tiramisu, $8.50 for pickup. Is that right?",
           "planner": "local",
           "tools": [
-            "submit_order:submitted"
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
           ],
           "ms": {
             "stt": null,
-            "plan": 0.03,
-            "tool": 0.29,
+            "plan": 0.14,
+            "tool": 0.05,
             "tts": null,
-            "total": 0.32
+            "total": 0.19
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "You're all set. Order #1001, $8.50, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.1,
+            "tool": 0.36,
+            "tts": null,
+            "total": 0.46
           }
         }
       ]

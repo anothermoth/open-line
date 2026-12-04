@@ -4,9 +4,9 @@ import { TOOL_SPECS } from "../tools.ts";
 import type { Usage } from "../types.ts";
 
 export function createAiSdkTurn(model: LanguageModel, price = { inPerM: 0, outPerM: 0 }) {
-  return async function runTurn(input: { system: string; history: any[]; text: string; tools: Record<string, (a: any) => Promise<any>> }) {
+  return async function runTurn(input: { system: string; history: any[]; text: string; tools: Record<string, (a: any) => Promise<any>>; specs?: Record<string, { description: string; schema: any }> }) {
     const tools = Object.fromEntries(
-      Object.entries(TOOL_SPECS).map(([name, spec]) => [name, tool({ description: spec.description, inputSchema: spec.schema as any, execute: (args: any) => input.tools[name](args) })]),
+      Object.entries(input.specs ?? TOOL_SPECS).map(([name, spec]) => [name, tool({ description: spec.description, inputSchema: spec.schema as any, execute: (args: any) => input.tools[name](args) })]),
     );
     input.history.push({ role: "user", content: input.text });
     const r = await generateText({ model, system: input.system, messages: input.history, tools, stopWhen: stepCountIs(6), temperature: 0, maxOutputTokens: 200,

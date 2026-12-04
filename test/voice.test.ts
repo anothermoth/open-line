@@ -28,15 +28,19 @@ test("LiveKit Agents session (real framework, scripted FakeLLM) drives the share
   const agent = buildLiveKitAgent(systemPrompt(app.state().menu!), (n, a) => app.runTool(callId, n as any, a));
   const fake = new voice.testing.FakeLLM([
     { input: "A large margherita please", toolCalls: [{ name: "add_item", args: { itemId: "margherita", qty: 1, choiceIds: ["16-inch"] } }] },
-    { input: "Place the order", toolCalls: [{ name: "submit_order", args: {} }] },
+    { input: "That's all", toolCalls: [{ name: "confirm_order", args: {} }] },
+    { input: "Yes", toolCalls: [{ name: "submit_order", args: {} }] },
     { input: "Place it again", toolCalls: [{ name: "submit_order", args: {} }] },
   ]);
   const session = new voice.AgentSession({ llm: fake });
   await session.start({ agent });
-  for (const t of ["A large margherita please", "Place the order", "Place it again"]) await session.run({ userInput: t }).wait();
+  for (const t of ["A large margherita please", "That's all", "Yes", "Place it again"]) {
+    app.calls.get(callId)!.transcript.push({ who: "guest", text: t }); // the worker posts caller text here
+    await session.run({ userInput: t }).wait();
+  }
   await session.close();
   const tools = app.calls.get(callId)!.turns.flatMap((t) => t.toolCalls.map((c) => `${c.name}:${c.result.status}`));
-  assert.deepEqual(tools, ["add_item:added", "submit_order:submitted", "submit_order:already_submitted"]);
+  assert.deepEqual(tools, ["add_item:added", "confirm_order:read_back", "submit_order:submitted", "submit_order:already_submitted"]);
   assert.equal(app.state().orders.length, 1);
   assert.equal(app.state().orders[0].subtotal, 2100);
   assert.equal(readdirSync(join(dataDir, "pos", "mock-square")).length, 1);
@@ -62,17 +66,18 @@ test("Vercel AI SDK loop: model tool calls run the shared tools; failures fall b
     { text: "What size, 12 or 16 inch?" },
     { tool: ["add_item", { itemId: "hot-honey-pepperoni", qty: 1, choiceIds: ["16-inch"] }] },
     { text: "Got it. Anything else?" },
-    { tool: ["submit_order", {}] },
-    { text: "" }, // model says nothing: reply comes from the tool result
+    { tool: ["confirm_order", {}] },
+    { text: "" }, // model says nothing: reply comes from the tool result (the read-back)
   ]);
   const llm: LlmAdapter = { name: "ai-sdk-mock", extractMenu: async () => { throw new Error("n/a"); }, runTurn: createAiSdkTurn(model) };
   const { app } = await liveApp(llm);
   const { callId } = await app.handler.startCall("+15550100123");
   assert.equal((await app.handler.onUtterance(callId, "a hot honey pepperoni")).reply, "What size, 12 or 16 inch?");
   await app.handler.onUtterance(callId, "large");
-  assert.match((await app.handler.onUtterance(callId, "place it")).reply, /Order #1001, \$24\.00/);
+  assert.match((await app.handler.onUtterance(callId, "that's all")).reply, /\$24\.00 for pickup\. Is that right/);
+  assert.match((await app.handler.onUtterance(callId, "yes")).reply, /Order #1001, \$24\.00/);
   const turns = app.calls.get(callId)!.turns;
-  assert.deepEqual(turns.map((t) => t.planner), ["ai-sdk-mock", "ai-sdk-mock", "ai-sdk-mock"]);
+  assert.deepEqual(turns.map((t) => t.planner), ["ai-sdk-mock", "ai-sdk-mock", "ai-sdk-mock", "commit-guard"]);
   assert.equal(turns[0].toolCalls[0].result.status, "needs_choice");
 
   const broken: LlmAdapter = { name: "broken", extractMenu: async () => { throw new Error("n/a"); }, runTurn: async () => { throw new Error("LLM timeout"); } };
@@ -101,9 +106,10 @@ test("metrics: per-stage p50/p95 from turn traces", async () => {
   const { callId } = await app.handler.startCall("+1555");
   await app.handler.onUtterance(callId, "a small margherita");
   await app.handler.onUtterance(callId, "place the order");
+  await app.handler.onUtterance(callId, "yes");
   const m = app.metrics();
   const total = m.stages.find((s) => s.stage === "total")!;
-  assert.equal(total.n, 2);
+  assert.equal(total.n, 3);
   assert.equal(m.stages.find((s) => s.stage === "stt")!.n, 0); // text sim: no STT stage
-  assert.equal(m.recent[0].toolCalls[0].name, "submit_order");
+  assert.ok(m.recent[0].toolCalls.some((c: any) => c.name === "submit_order" && c.result.status === "submitted"));
 });

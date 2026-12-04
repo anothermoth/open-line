@@ -50,10 +50,11 @@ test("onboarding: unreadable source falls back to the offline fixture", async ()
 
 test("voice order -> POS ticket, priced from the live menu, idempotent on resubmit", async () => {
   const { app, dataDir } = await liveApp();
-  const r = await order(app, "A large margherita with pepperoni and a tiramisu", "Yes, place the order", "Place that again");
+  const r = await order(app, "A large margherita with pepperoni and a tiramisu", "Place the order", "Yes", "Place that again");
   assert.match(r[0], /16 inch Margherita with pepperoni and Tiramisu/);
-  assert.match(r[1], /Order #1001, \$31\.50/); // 15.00 + 6.00 + 2.00 + 8.50
-  assert.match(r[2], /already in/);
+  assert.match(r[1], /\$31\.50 for pickup\. Is that right\?/); // read-back before submit: 15.00 + 6.00 + 2.00 + 8.50
+  assert.match(r[2], /Order #1001, \$31\.50/);
+  assert.match(r[3], /already in/);
   assert.equal(app.state().orders.length, 1);
   assert.equal(readdirSync(join(dataDir, "pos", "mock-square")).length, 1);
   assert.match(app.state().tickets["1001"].ticket, /Margherita\n\s+16 inch, Pepperoni/);
@@ -70,11 +71,24 @@ test("concurrent duplicate submits create one order", async () => {
 
 test("mock POS adapter is itself idempotent on the key", async () => {
   const { app } = await liveApp();
-  await order(app, "tiramisu", "place the order");
+  await order(app, "tiramisu", "place the order", "yes");
   const o = app.state().orders[0];
   const pos = createMockSquare(mkdtempSync(join(tmpdir(), "oc-")));
   const first = await pos.submitOrder(o), second = await pos.submitOrder(o);
   assert.equal(first.duplicate, false); assert.equal(second.duplicate, true); assert.equal(first.ref, second.ref);
+});
+
+test("submit is refused without a read-back and a yes; model can't add what the caller didn't say", async () => {
+  const { app } = await liveApp();
+  const { callId } = await app.handler.startCall("+1555");
+  await app.handler.onUtterance(callId, "a small margherita");
+  const t = (n: string, a: object) => app.runTool(callId, n as any, a);
+  assert.equal((await t("submit_order", {})).status, "confirm_first"); // no read-back yet
+  assert.equal((await t("submit_order", {})).status, "confirm_first"); // read back, but no "yes" since
+  assert.equal((await t("add_item", { itemId: "tiramisu" })).status, "not_stated");
+  assert.equal((await t("add_item", { itemId: "margherita", choiceIds: ["12-inch", "burrata"] })).status, "not_stated");
+  assert.equal((await t("add_item", { itemId: "calzone" })).status, "not_on_menu");
+  assert.equal(app.state().orders.length, 0);
 });
 
 test("agent asks for a required size, answers hours, rejects a missing required size, hands off", async () => {
@@ -91,7 +105,7 @@ test("agent asks for a required size, answers hours, rejects a missing required 
 
 test("pay link: order texts a link, payment webhook marks paid once", async () => {
   const { app } = await liveApp();
-  await order(app, "tiramisu", "place the order");
+  await order(app, "tiramisu", "place the order", "yes");
   const o = app.state().orders[0];
   assert.equal(o.payment!.url, "http://localhost:8787/pay/1001");
   const sms = app.state().outbox[0];
@@ -104,9 +118,9 @@ test("pay link: order texts a link, payment webhook marks paid once", async () =
 
 test("adapter swap: same flow, different POS payload, chosen by config", async () => {
   const { app, dataDir } = await liveApp();
-  await order(app, "large margherita", "place the order");
+  await order(app, "large margherita", "place the order", "yes");
   app.setAdapter("pos", "mock-toast");
-  await order(app, "large margherita", "place the order");
+  await order(app, "large margherita", "place the order", "yes");
   const [sq, tst] = app.state().orders.slice().reverse();
   assert.equal(sq.pos.adapter, "mock-square"); assert.equal(tst.pos.adapter, "mock-toast");
   assert.ok((app.state().tickets[sq.id].payload as any).order.line_items);

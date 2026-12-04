@@ -38,7 +38,7 @@ export interface LlmAdapter {
    * Optional model-driven turn: the model calls the shared tools and writes the reply.
    * Adapters without it (the offline "local" one) use the deterministic rules in local-agent.ts.
    */
-  runTurn?(input: { system: string; history: any[]; text: string; tools: Record<string, (args: any) => Promise<any>> }): Promise<{ text: string; usage: Usage }>;
+  runTurn?(input: { system: string; history: any[]; text: string; tools: Record<string, (args: any) => Promise<any>>; specs?: Record<string, { description: string; schema: any }> }): Promise<{ text: string; usage: Usage }>;
 }
 
 export interface PosAdapter {
