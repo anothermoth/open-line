@@ -1,6 +1,6 @@
 {
   "planner": "local",
-  "ranAt": "2026-12-04T17:04:24.704Z",
+  "ranAt": "2026-12-04T17:54:08.182Z",
   "sloMs": 1000,
   "summary": {
     "scenarios": 10,
@@ -12,17 +12,17 @@
       "plan": {
         "p50": 0.25,
         "p95": 0.76,
-        "max": 2.15
+        "max": 2.22
       },
       "tool": {
-        "p50": 0.29,
+        "p50": 0.27,
         "p95": 1.57,
-        "max": 2.13
+        "max": 2.1
       },
       "total": {
-        "p50": 0.49,
-        "p95": 2.22,
-        "max": 4.28
+        "p50": 0.52,
+        "p95": 2.27,
+        "max": 4.32
       }
     },
     "sloBreaches": 0,
@@ -50,9 +50,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        4.28,
-        1.11,
-        2.22
+        4.32,
+        1.23,
+        2.27
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -70,10 +70,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 2.15,
-            "tool": 2.13,
+            "plan": 2.22,
+            "tool": 2.1,
             "tts": null,
-            "total": 4.28
+            "total": 4.32
           }
         },
         {
@@ -90,10 +90,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.54,
-            "tool": 0.57,
+            "plan": 0.59,
+            "tool": 0.64,
             "tts": null,
-            "total": 1.11
+            "total": 1.23
           }
         },
         {
@@ -108,10 +108,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.65,
+            "plan": 0.7,
             "tool": 1.57,
             "tts": null,
-            "total": 2.22
+            "total": 2.27
           }
         }
       ]
@@ -126,10 +126,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.89,
+        0.94,
         1.09,
         0.26,
-        0.71
+        0.47
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -145,10 +145,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.4,
-            "tool": 0.49,
+            "plan": 0.42,
+            "tool": 0.52,
             "tts": null,
-            "total": 0.89
+            "total": 0.94
           }
         },
         {
@@ -201,10 +201,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.14,
-            "tool": 0.57,
+            "plan": 0.13,
+            "tool": 0.34,
             "tts": null,
-            "total": 0.71
+            "total": 0.47
           }
         }
       ]
@@ -219,7 +219,7 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.64,
+        0.6,
         0.23,
         0.49
       ],
@@ -239,238 +239,15 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.35,
+            "plan": 0.31,
             "tool": 0.29,
             "tts": null,
-            "total": 0.64
+            "total": 0.6
           }
         },
         {
           "caller": "Place the order",
           "agent": "That's 12 inch Margherita, $15.00 for pickup. Is that right?",
-          "planner": "local",
-          "tools": [
-            "confirm_order:read_back",
-            "submit_order:confirm_first"
-          ],
-          "args": [
-            "{}",
-            "{}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.16,
-            "tool": 0.07,
-            "tts": null,
-            "total": 0.23
-          }
-        },
-        {
-          "caller": "Yes please",
-          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
-          "planner": "commit-guard",
-          "tools": [
-            "submit_order:submitted"
-          ],
-          "args": [
-            "{}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.16,
-            "tool": 0.33,
-            "tts": null,
-            "total": 0.49
-          }
-        }
-      ]
-    },
-    {
-      "name": "interruption / correction",
-      "lang": "en",
-      "pass": true,
-      "orderCorrect": true,
-      "toolCorrect": true,
-      "replyOk": true,
-      "missingTools": [],
-      "forbiddenTools": [],
-      "turnMs": [
-        0.52,
-        0.81,
-        0.24,
-        0.52
-      ],
-      "sloBreaches": 0,
-      "transcript": [
-        {
-          "caller": "A large margherita",
-          "agent": "Got it: 16 inch Margherita. Anything else, or should I place the order?",
-          "planner": "local",
-          "tools": [
-            "add_item:added"
-          ],
-          "args": [
-            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.28,
-            "tool": 0.24,
-            "tts": null,
-            "total": 0.52
-          }
-        },
-        {
-          "caller": "Actually, make that a small",
-          "agent": "Updated: 12 inch Margherita. Anything else, or should I place the order?",
-          "planner": "local",
-          "tools": [
-            "remove_item:removed",
-            "add_item:added"
-          ],
-          "args": [
-            "{\"itemId\":\"margherita\"}",
-            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.28,
-            "tool": 0.53,
-            "tts": null,
-            "total": 0.81
-          }
-        },
-        {
-          "caller": "Place the order",
-          "agent": "That's 12 inch Margherita, $15.00 for pickup. Is that right?",
-          "planner": "local",
-          "tools": [
-            "confirm_order:read_back",
-            "submit_order:confirm_first"
-          ],
-          "args": [
-            "{}",
-            "{}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.19,
-            "tool": 0.05,
-            "tts": null,
-            "total": 0.24
-          }
-        },
-        {
-          "caller": "Yes",
-          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
-          "planner": "commit-guard",
-          "tools": [
-            "submit_order:submitted"
-          ],
-          "args": [
-            "{}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.15,
-            "tool": 0.37,
-            "tts": null,
-            "total": 0.52
-          }
-        }
-      ]
-    },
-    {
-      "name": "press-0 handoff",
-      "lang": "en",
-      "pass": true,
-      "orderCorrect": true,
-      "toolCorrect": true,
-      "replyOk": true,
-      "missingTools": [],
-      "forbiddenTools": [],
-      "turnMs": [
-        0.56,
-        0.38
-      ],
-      "sloBreaches": 0,
-      "transcript": [
-        {
-          "caller": "I'd like a large margherita",
-          "agent": "Got it: 16 inch Margherita. Anything else, or should I place the order?",
-          "planner": "local",
-          "tools": [
-            "add_item:added"
-          ],
-          "args": [
-            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.27,
-            "tool": 0.29,
-            "tts": null,
-            "total": 0.56
-          }
-        },
-        {
-          "caller": "0",
-          "agent": "Sure, connecting you to someone at the restaurant now.",
-          "planner": "local",
-          "tools": [
-            "transfer_to_staff:transferring"
-          ],
-          "args": [
-            "{\"reason\":\"0\"}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.15,
-            "tool": 0.23,
-            "tts": null,
-            "total": 0.38
-          }
-        }
-      ]
-    },
-    {
-      "name": "duplicate submit",
-      "lang": "en",
-      "pass": true,
-      "orderCorrect": true,
-      "toolCorrect": true,
-      "replyOk": true,
-      "missingTools": [],
-      "forbiddenTools": [],
-      "turnMs": [
-        0.55,
-        0.23,
-        0.48,
-        0.27
-      ],
-      "sloBreaches": 0,
-      "transcript": [
-        {
-          "caller": "A small wild mushroom",
-          "agent": "Got it: 12 inch Wild Mushroom. Anything else, or should I place the order?",
-          "planner": "local",
-          "tools": [
-            "add_item:added"
-          ],
-          "args": [
-            "{\"itemId\":\"wild-mushroom\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
-          ],
-          "ms": {
-            "stt": null,
-            "plan": 0.29,
-            "tool": 0.26,
-            "tts": null,
-            "total": 0.55
-          }
-        },
-        {
-          "caller": "Place the order",
-          "agent": "That's 12 inch Wild Mushroom, $19.00 for pickup. Is that right?",
           "planner": "local",
           "tools": [
             "confirm_order:read_back",
@@ -489,6 +266,229 @@
           }
         },
         {
+          "caller": "Yes please",
+          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.15,
+            "tool": 0.34,
+            "tts": null,
+            "total": 0.49
+          }
+        }
+      ]
+    },
+    {
+      "name": "interruption / correction",
+      "lang": "en",
+      "pass": true,
+      "orderCorrect": true,
+      "toolCorrect": true,
+      "replyOk": true,
+      "missingTools": [],
+      "forbiddenTools": [],
+      "turnMs": [
+        0.52,
+        0.92,
+        0.26,
+        0.52
+      ],
+      "sloBreaches": 0,
+      "transcript": [
+        {
+          "caller": "A large margherita",
+          "agent": "Got it: 16 inch Margherita. Anything else, or should I place the order?",
+          "planner": "local",
+          "tools": [
+            "add_item:added"
+          ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.29,
+            "tool": 0.23,
+            "tts": null,
+            "total": 0.52
+          }
+        },
+        {
+          "caller": "Actually, make that a small",
+          "agent": "Updated: 12 inch Margherita. Anything else, or should I place the order?",
+          "planner": "local",
+          "tools": [
+            "remove_item:removed",
+            "add_item:added"
+          ],
+          "args": [
+            "{\"itemId\":\"margherita\"}",
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.34,
+            "tool": 0.58,
+            "tts": null,
+            "total": 0.92
+          }
+        },
+        {
+          "caller": "Place the order",
+          "agent": "That's 12 inch Margherita, $15.00 for pickup. Is that right?",
+          "planner": "local",
+          "tools": [
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.21,
+            "tool": 0.05,
+            "tts": null,
+            "total": 0.26
+          }
+        },
+        {
+          "caller": "Yes",
+          "agent": "You're all set. Order #1001, $15.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
+          "planner": "commit-guard",
+          "tools": [
+            "submit_order:submitted"
+          ],
+          "args": [
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.16,
+            "tool": 0.36,
+            "tts": null,
+            "total": 0.52
+          }
+        }
+      ]
+    },
+    {
+      "name": "press-0 handoff",
+      "lang": "en",
+      "pass": true,
+      "orderCorrect": true,
+      "toolCorrect": true,
+      "replyOk": true,
+      "missingTools": [],
+      "forbiddenTools": [],
+      "turnMs": [
+        0.58,
+        0.4
+      ],
+      "sloBreaches": 0,
+      "transcript": [
+        {
+          "caller": "I'd like a large margherita",
+          "agent": "Got it: 16 inch Margherita. Anything else, or should I place the order?",
+          "planner": "local",
+          "tools": [
+            "add_item:added"
+          ],
+          "args": [
+            "{\"itemId\":\"margherita\",\"qty\":1,\"choiceIds\":[\"16-inch\"]}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.31,
+            "tool": 0.27,
+            "tts": null,
+            "total": 0.58
+          }
+        },
+        {
+          "caller": "0",
+          "agent": "Sure, connecting you to someone at the restaurant now.",
+          "planner": "local",
+          "tools": [
+            "transfer_to_staff:transferring"
+          ],
+          "args": [
+            "{\"reason\":\"0\"}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.17,
+            "tool": 0.23,
+            "tts": null,
+            "total": 0.4
+          }
+        }
+      ]
+    },
+    {
+      "name": "duplicate submit",
+      "lang": "en",
+      "pass": true,
+      "orderCorrect": true,
+      "toolCorrect": true,
+      "replyOk": true,
+      "missingTools": [],
+      "forbiddenTools": [],
+      "turnMs": [
+        0.56,
+        0.22,
+        0.56,
+        0.28
+      ],
+      "sloBreaches": 0,
+      "transcript": [
+        {
+          "caller": "A small wild mushroom",
+          "agent": "Got it: 12 inch Wild Mushroom. Anything else, or should I place the order?",
+          "planner": "local",
+          "tools": [
+            "add_item:added"
+          ],
+          "args": [
+            "{\"itemId\":\"wild-mushroom\",\"qty\":1,\"choiceIds\":[\"12-inch\"]}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.29,
+            "tool": 0.27,
+            "tts": null,
+            "total": 0.56
+          }
+        },
+        {
+          "caller": "Place the order",
+          "agent": "That's 12 inch Wild Mushroom, $19.00 for pickup. Is that right?",
+          "planner": "local",
+          "tools": [
+            "confirm_order:read_back",
+            "submit_order:confirm_first"
+          ],
+          "args": [
+            "{}",
+            "{}"
+          ],
+          "ms": {
+            "stt": null,
+            "plan": 0.17,
+            "tool": 0.05,
+            "tts": null,
+            "total": 0.22
+          }
+        },
+        {
           "caller": "Yes",
           "agent": "You're all set. Order #1001, $19.00, for pickup. I just texted you a link to pay ahead, or you can pay when you pick up.",
           "planner": "commit-guard",
@@ -501,9 +501,9 @@
           "ms": {
             "stt": null,
             "plan": 0.12,
-            "tool": 0.36,
+            "tool": 0.44,
             "tts": null,
-            "total": 0.48
+            "total": 0.56
           }
         },
         {
@@ -519,9 +519,9 @@
           "ms": {
             "stt": null,
             "plan": 0.22,
-            "tool": 0.05,
+            "tool": 0.06,
             "tts": null,
-            "total": 0.27
+            "total": 0.28
           }
         }
       ]
@@ -536,8 +536,8 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        1.07,
-        0.23,
+        0.91,
+        0.21,
         0.14
       ],
       "sloBreaches": 0,
@@ -554,10 +554,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.62,
-            "tool": 0.45,
+            "plan": 0.59,
+            "tool": 0.32,
             "tts": null,
-            "total": 1.07
+            "total": 0.91
           }
         },
         {
@@ -572,10 +572,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.22,
+            "plan": 0.2,
             "tool": 0.01,
             "tts": null,
-            "total": 0.23
+            "total": 0.21
           }
         },
         {
@@ -590,8 +590,8 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.13,
-            "tool": 0.01,
+            "plan": 0.14,
+            "tool": 0,
             "tts": null,
             "total": 0.14
           }
@@ -609,8 +609,8 @@
       "forbiddenTools": [],
       "turnMs": [
         0.47,
-        0.18,
-        0.43
+        0.22,
+        0.6
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -626,8 +626,8 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.26,
-            "tool": 0.21,
+            "plan": 0.25,
+            "tool": 0.22,
             "tts": null,
             "total": 0.47
           }
@@ -646,10 +646,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.13,
-            "tool": 0.05,
+            "plan": 0.15,
+            "tool": 0.07,
             "tts": null,
-            "total": 0.18
+            "total": 0.22
           }
         },
         {
@@ -664,10 +664,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.1,
-            "tool": 0.33,
+            "plan": 0.11,
+            "tool": 0.49,
             "tts": null,
-            "total": 0.43
+            "total": 0.6
           }
         }
       ]
@@ -682,9 +682,9 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        1.05,
-        0.38,
-        0.64
+        1.11,
+        0.45,
+        0.68
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -702,10 +702,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.53,
-            "tool": 0.52,
+            "plan": 0.56,
+            "tool": 0.55,
             "tts": null,
-            "total": 1.05
+            "total": 1.11
           }
         },
         {
@@ -722,10 +722,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.29,
-            "tool": 0.09,
+            "plan": 0.34,
+            "tool": 0.11,
             "tts": null,
-            "total": 0.38
+            "total": 0.45
           }
         },
         {
@@ -740,10 +740,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.3,
-            "tool": 0.34,
+            "plan": 0.31,
+            "tool": 0.37,
             "tts": null,
-            "total": 0.64
+            "total": 0.68
           }
         }
       ]
@@ -758,10 +758,10 @@
       "missingTools": [],
       "forbiddenTools": [],
       "turnMs": [
-        0.61,
-        0.47,
-        0.22,
-        0.45
+        0.67,
+        0.49,
+        0.21,
+        0.47
       ],
       "sloBreaches": 0,
       "transcript": [
@@ -777,10 +777,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.39,
-            "tool": 0.22,
+            "plan": 0.43,
+            "tool": 0.24,
             "tts": null,
-            "total": 0.61
+            "total": 0.67
           }
         },
         {
@@ -795,10 +795,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.25,
-            "tool": 0.22,
+            "plan": 0.26,
+            "tool": 0.23,
             "tts": null,
-            "total": 0.47
+            "total": 0.49
           }
         },
         {
@@ -815,10 +815,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.15,
+            "plan": 0.14,
             "tool": 0.07,
             "tts": null,
-            "total": 0.22
+            "total": 0.21
           }
         },
         {
@@ -833,10 +833,10 @@
           ],
           "ms": {
             "stt": null,
-            "plan": 0.1,
-            "tool": 0.35,
+            "plan": 0.13,
+            "tool": 0.34,
             "tts": null,
-            "total": 0.45
+            "total": 0.47
           }
         }
       ]

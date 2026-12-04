@@ -6,7 +6,7 @@ A self-hosted, phone-first restaurant ordering stack. It runs free and offline w
 
 > **Demo only.** This is a personal demo inspired by Owner.com's public product pages. It is not affiliated with Owner.com and is not an integration with it. The restaurant, "Ember & Elm Kitchen", is fictional sample data reused from [restaurant-site-poc](https://github.com/anothermoth/restaurant-site-poc).
 
-**Demo video (3:22, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a spoken LiveKit call driven by the rules planner (no LLM), then a **Gemini Live call in Spanish** (opt-in adapter, same tools), then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order, the evals, and the cost table. **Audio disclosure:** in the rules-planner and fallback calls the soundtrack is clean Piper of the same words, synced to the real call's timing — not the LiveKit/Opus room capture. In the Gemini segment the agent voice is **Gemini's own audio as received in the LiveKit room** (not re-rendered); only the caller is re-rendered with clean Piper. Everything is loudness-normalized and encoded as AAC at 48 kHz / 192 kbps (target). Voice-to-voice on that take: rules-planner call **1.5 · 1.1 · 1.2 s**, Gemini Live call **1.6 · 1.5 · 1.4 s** (corrected clock, see [Latency](#measured-voice-to-voice-latency)). The Gemini call is a genuine run; it is the second fully clean take of six (see limits below). The 4 s model timeout is a demo-only setting.
+**Demo video (3:29, captioned, spoken calls):** [docs/demo.mp4](docs/demo.mp4). Opens with a spoken LiveKit call driven by the rules planner (no LLM), then a **Gemini Live call in Spanish** (opt-in adapter, same tools), then the 3B model stalling mid-call and the rules planner finishing it, the real menu URL → approved menu → order, the evals, and the cost table. **Audio disclosure.** Rules-planner and fallback calls: the agent is **Kokoro-82M** (`af_heart`), the caller is Kokoro `am_michael`; the soundtrack re-renders the same transcript with Kokoro at the real call's timing (sample-identical to what the speech server spoke live; not the LiveKit/Opus room capture). Gemini Live call: the agent voice is **Gemini's own audio** (voice `Sulafat`), taken as native 24 kHz PCM straight from the model stream, not re-rendered and not the Opus room mix; only the caller (Kokoro `em_alex`) is re-rendered at the real timing. All audio is resampled to 48 kHz with ffmpeg's windowed-sinc resampler, loudness-normalized to −16 LUFS (peak −4.3 dBFS, nothing clipped) and encoded as stereo AAC-LC at **192.8 kbps** by ffprobe (`ffmpeg -b:a 192k`); the speech is dual-mono, and a −66 dB pink-noise bed is mixed in because ffmpeg's native AAC encoder only reached ~100–135 kbps on band-limited speech with digital silence. Voice-to-voice on that take: rules-planner call **1.0 · 0.8 · 0.8 s**, Gemini Live call **1.7 · 1.7 · 1.8 s** (corrected clock, see [Latency](#measured-voice-to-voice-latency)). The Gemini call is a genuine run (take 2 of 2 in the final session; take 1 failed on the model-fallback segment, not on Gemini). The 4 s model timeout is a demo-only setting.
 
 [![Demo: spoken LiveKit call with live latency panel](docs/demo-poster.jpg)](docs/demo.mp4)
 
@@ -100,17 +100,23 @@ LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5:3b npm run worker
 node scripts/livekit-call.ts "what are your hours?" "a small margherita" "place the order"
 ```
 
-**Real spoken call (2026-12-04, this box, CPU only).** [`voice-local/server.py`](voice-local/server.py) serves faster-whisper and Piper. The worker uses Silero VAD (350 ms end-of-speech, down from 550), the stock OpenAI STT plugin pointed at this server, and a small streaming Piper TTS so playback starts on the first chunk. English is transcribed with whisper `tiny` (int8, beam 1, kept warm); Spanish uses multilingual `base` (tiny garbled Spanish dishes). Language detection is sticky on short follow-ups. Piper phrases are cached. Barge-in stays on. Ollama is not running during rules-planner calls.
+**Real spoken call (2026-12-04, this box, CPU only).** [`voice-local/server.py`](voice-local/server.py) serves faster-whisper and TTS: **Kokoro-82M** by default (free, CPU, 24 kHz, [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)) or Piper with `--tts piper`. The worker uses Silero VAD (350 ms end-of-speech, down from 550), the stock OpenAI STT plugin pointed at this server, and a small streaming TTS client (`src/voice/local-tts.ts`) so playback starts on the first chunk. English is transcribed with whisper `tiny` (int8, beam 1, kept warm); Spanish uses multilingual `base` (tiny garbled Spanish dishes). Language detection is sticky on short follow-ups. TTS chunks are cached. Barge-in stays on. Ollama is not running during rules-planner calls.
 
-[`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts) synthesizes a caller with a second Piper voice, publishes it as a microphone track, and measures voice-to-voice (end of caller audio to first agent audio). The live path uses the faster medium-quality voices; the demo video's soundtrack is re-rendered from the same transcripts with high-quality Piper (`en_US-lessac-high`, `en_US-ryan-high`, `es_MX-claude-high`; the Spanish caller uses `es_ES-davefx-medium` because no high-quality es_ES voice downloaded) and placed at the real start times.
+[`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts) synthesizes a caller with a second voice, publishes it as a microphone track, and measures voice-to-voice (end of caller audio to first agent audio). The live path and the demo soundtrack use the same Kokoro voices, so there is no separate high-quality tier: the soundtrack is the speech server's own output at the real start times, resampled to 48 kHz with ffmpeg (the previous version upsampled 22.05 kHz Piper with nearest-sample hold, which adds audible imaging), instead of the LiveKit/Opus capture.
+
+**Voices (Kokoro-82M).** English agent `af_heart` (warm), English caller `am_michael`; Spanish agent `ef_dora`, Spanish caller `em_alex` (the only Spanish Kokoro voices are `ef_dora`, `em_alex` and `em_santa`). Override with `--kokoro-en/--kokoro-es` on the server or `TTS_VOICE` on the worker. I could not listen to audio on this box; voices were picked by the documented quality of the Kokoro set and checked with a Whisper round trip (menu words, prices and order numbers come back intact; see below). Prices and `#1001` are rewritten to spoken form before synthesis. Spanish is noticeably less natural than English, and menu item names stay English-phonetic inside Spanish sentences.
 
 With `OPEN_LINE_BRAIN=core` the opening demo call placed a $31.50 order with read-back and yes. **Measurement correction:** the caller's `AudioSource.captureFrame` resolves when a frame is *queued* (1 s buffer), not when it is sent, so earlier versions of this README started the clock ~1.0 s early and overstated voice-to-voice by that much (the 2.9 s → 2.1 s p50 published before were on that clock). The script now waits for `waitForPlayout()` and prints both numbers. Corrected numbers are below. LiveKit stage metrics from the demo's English call: end of utterance (VAD) 888 / 1127 ms p50/p95, whisper 530 / 756 ms. The dashboard's Piper TTFB p50 looks like 10–20 ms because each reply is two TTS requests and the second is often cached; first-sentence TTFB measured on the same box was about 100–130 ms.
 
 With the LiveKit LLM driving tools directly (qwen2.5:3b), the same spoken call did **not** produce an order in three tries: the model asked about toppings instead of calling `add_item`, once picked the wrong size (refused by the grounding check), and claimed the order was "on its way" with an empty cart. Nothing was charged, which is the point of the guardrails, but a 3B model is not good enough to drive tools on a phone line. A larger model has not been tried here (no paid API).
 
 ```bash
-pip install -r voice-local/requirements.txt   # faster-whisper, piper-tts; download a Piper voice .onnx into voices/
-python voice-local/server.py --voices voices --port 8000
+pip install -r voice-local/requirements.txt   # faster-whisper, kokoro-onnx (+ piper-tts if you want --tts piper)
+mkdir -p kokoro && cd kokoro                  # Kokoro-82M weights: 325 MB (or kokoro-v1.0.int8.onnx, 92 MB), Apache-2.0
+B=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+curl -LO $B/kokoro-v1.0.onnx && curl -LO $B/voices-v1.0.bin && cd ..
+python voice-local/server.py --kokoro-dir kokoro --port 8000        # Kokoro (default)
+python voice-local/server.py --tts piper --voices voices --port 8000  # Piper instead (download a Piper voice .onnx into voices/)
 OPEN_LINE_BRAIN=core LOCAL_SPEECH_URL=http://localhost:8000/v1 npm run worker
 LOCAL_SPEECH_URL=http://localhost:8000/v1 CALL_WAV=call.wav node scripts/livekit-voice-call.ts "a large margherita with pepperoni" "that's everything" "yes"
 ```
@@ -129,20 +135,34 @@ The key this was built with accepted `gemini-3.1-flash-live-preview` and `gemini
 
 ### Measured voice-to-voice latency
 
-Same method for both paths: [`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts), synthesized caller (Piper) over a local livekit-server, clock from the end of the caller's audio (after playout) to the first agent audio above amplitude 600. Same three-line order in English and Spanish. Box: CPU only, 2026-12-04. Small samples (n = answered turns), so treat p95 as rough.
+Same method for both paths: [`scripts/livekit-voice-call.ts`](scripts/livekit-voice-call.ts), synthesized caller over a local livekit-server, clock from the end of the caller's audio (after playout) to the first agent audio above amplitude 600. Same three-line order in English and Spanish. Box: CPU only, 2026-12-04. Small samples (n = answered turns), so treat p95 as rough.
 
 | Path | English p50 / p95 | Spanish p50 / p95 |
 | --- | --- | --- |
-| Local: Silero + whisper + rules planner + Piper (default, $0) | **1.41 / 2.46 s** (n=6; warm call 1.3 · 1.2 · 1.1 s) | **1.14 / 3.47 s** (n=6; warm call 1.1 · 0.9 · 0.9 s) |
+| Local: Silero + whisper + rules planner + Kokoro (default, $0) | **0.81 / 1.15 s** (n=6) | **1.23 / 1.40 s** (n=9; Kokoro Spanish caller) |
+| Same with Piper (`--tts piper`), re-measured the same session | 1.18 / 1.23 s (n=6) | 1.10 / 1.58 s (n=6) |
+| Local, Piper, first measurement earlier today (cold server) | 1.41 / 2.46 s (n=6) | 1.14 / 3.47 s (n=6) |
 | Gemini Live (`gemini-3.1-flash-live-preview`, free tier) | **1.76 / 2.05 s** (n=12) | **1.58 / 1.92 s** (n=8; one 16.8 s stall excluded, p95 10.8 s with it) |
 | Local + qwen2.5:3b on CPU (estimate, not this method) | ≈ 4.6 s (plan p50 3.5 s from the evals + ~1.1 s speech path) | model answered Spanish in English |
+
+### Text-to-speech time to first audio: Kokoro vs Piper
+
+[`scripts/tts-bench.py`](scripts/tts-bench.py) against the speech server over HTTP, fresh server, 8 unique texts per cell, first audio byte ([`reports/tts-bench.txt`](reports/tts-bench.txt)):
+
+| Reply shape | Kokoro (`af_heart` / `ef_dora`) p50 / p95 | Piper (`lessac-medium` / `es_MX-ald`) p50 / p95 |
+| --- | --- | --- |
+| "Got it: …" / "Anotado: …" (lead-in is a cached phrase) | **3 / 5 ms**, 2 / 155 ms | 68 / 77 ms, 67 / 72 ms |
+| Read-back, long first sentence | 376 / 408 ms, 251 / 290 ms | 123 / 168 ms, 113 / 149 ms |
+| Variable first sentence, nothing cacheable | 291 / 305 ms, 247 / 274 ms | 72 / 81 ms, 84 / 90 ms |
+
+Kokoro is slower per chunk (real-time factor ≈ 0.15–0.2 on this CPU) so the server cuts the first sentence into a short first chunk (after its first clause, or ~5 words, preferring a break before *with / and / for*) and starts streaming it while the rest synthesizes; fixed lead-ins and follow-ups ("Got it:", "Anything else, or should I place the order?") are pre-warmed and cached. **Uncached, Kokoro's first audio is ~+140 to +250 ms later than Piper's; on the typical add-item reply it is earlier (cache hit).** In whole-call voice-to-voice the two come out within noise of each other (table above), because the rules planner's reply is cached-lead-in-heavy on repeated test calls; a real caller ordering something new will see the uncached numbers on read-backs. Whisper round trip (`small`) on Kokoro output: English replies, prices ("31 dollars and 50 cents") and order numbers came back verbatim; Spanish came back mostly intact; the English menu names get spelled the Spanish way and the lead-in "Anotado:" was once heard as "Anochado". One Kokoro-specific miss: `em_alex` saying "Sí, correcto." and "Hola, quisiera…" is sometimes mis-heard by the local whisper `base` ("She correctal", "Gola"), which made two local Spanish test calls fall into the "didn't catch that" reply. The demo's Spanish caller line therefore opens with "Buenas tardes" instead of "Hola".
 
 What this means, honestly:
 
 - **Sub-second was not reached.** Inside the worker, Gemini's first audio arrives 1.3–1.9 s after the caller stops; on tool turns ~0.7–0.9 s of that comes after the function call returns (our tool calls take 2–4 ms). In a direct Live API test with no tools (no LiveKit) Gemini answered in ~1.2 s. Server VAD silence of 100 ms instead of 200 ms did not help; marking `add_item` non-blocking did not help either and was dropped.
 - **Gemini Live is not faster than the local rules planner**, which answers in ~1.1 s once warm because it is pattern matching, not a model. It is about 3 s faster than the only local *model* path here (qwen2.5:3b on CPU), and it handles free-form speech in both languages, which the rules planner does not.
 - **Reliability on the preview model:** in 8 test calls (24 turns), 3 short replies ("That's everything.", "Yes, that's right.") were never heard (no input transcription, no reply), and once Gemini sent ~15 s of near-silent audio before answering. During recording, one take had Gemini pause >1.5 s mid-reply so the caller talked over it. The tool layer kept every one of these safe (no order without read-back + yes), but a caller would notice.
-- Before (previous README, old clock): 2.1 s p50 local. The same setup on the corrected clock measures ~1.1 s warm. After: local 1.1–1.4 s p50, Gemini Live 1.6–1.8 s p50.
+- Before (previous README, old clock): 2.1 s p50 local. On the corrected clock the same setup measures ~1.1–1.2 s with Piper and 0.8–1.2 s with Kokoro (warm cache). Gemini Live 1.6–1.8 s p50.
 
 ### Evals
 
@@ -174,7 +194,7 @@ The model's half-finished turn is rolled back first (cart, pending choice, read-
 
 ### Spanish
 
-The caller's language is detected per utterance (rule-based, English or Spanish) and the call follows it. The rules planner understands Spanish orders, sizes (`grande`, `pequeña`), quantities, corrections and yes/no, and replies in Spanish; the read-back and commit rules are the same. Menu item names stay in English. On a spoken call, whisper picks English or Spanish per clip (`tiny` for English, `base` for Spanish; short follow-ups stay on the previous language) and Piper switches to a Spanish voice (`es_MX-ald-medium` live, `es_MX-claude-high` for clean soundtracks; the demo's Spanish call now uses the Gemini Live path) when the reply is Spanish. Limits: two languages only; restaurant hours are read out as the menu stores them (English); the greeting is English; whisper spells some dishes its own way ("margarita", "tiranisu"), handled by a small alias list.
+The caller's language is detected per utterance (rule-based, English or Spanish) and the call follows it. The rules planner understands Spanish orders, sizes (`grande`, `pequeña`), quantities, corrections and yes/no, and replies in Spanish; the read-back and commit rules are the same. Menu item names stay in English. On a spoken call, whisper picks English or Spanish per clip (`tiny` for English, `base` for Spanish; short follow-ups stay on the previous language) and the speech server switches to the Spanish agent voice (`ef_dora` with Kokoro; `es_MX-ald-medium` with Piper) when the reply is Spanish. Limits: two languages only; restaurant hours are read out as the menu stores them (English); the greeting is English; whisper spells some dishes its own way ("margarita", "tiranisu"), handled by a small alias list.
 
 ### Latency & traces
 
