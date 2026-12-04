@@ -135,6 +135,9 @@ def wav_to_16k(data):
     se = np.sort(e)
     last_level = float(np.median(se[len(e) // 2:])) if len(e) else 0.0
     last_floor = float(np.median(se[: max(1, len(e) // 5)])) if len(e) else 0.0  # quietest fifth: the noise between words
+    # Gate level: the loudest ~300 ms (15 frames), so a short "Yep." in a long noisy clip isn't diluted by the noise around it.
+    global last_peak
+    last_peak = float(np.median(se[-max(5, min(15, len(e) // 2)):])) if len(e) else 0.0
     return np.concatenate([pad, x * (0.5 / max(1e-3, float(np.abs(x).max()))), pad]).astype(np.float32)
 
 SENT = re.compile(r"(?<=[.!?])\s+(?=[A-ZÁÉÍÓÚÜÑ¿¡])")
@@ -147,7 +150,7 @@ def sentences(text):
 cache: dict[tuple[str, str], bytes] = {}
 last_lang = "en"
 call_lang: dict[str, str] = {}  # each call keeps its own language (short answers don't re-detect)
-last_level = last_floor = 0.0
+last_level = last_floor = last_peak = 0.0
 ref_levels: dict[str, float] = {}
 GATE = float(os.environ.get("NEAR_FIELD_GATE", "0.35"))  # -9 dB
 CONFIRM_EN = "Yes, that's right. Yeah. No. That's all. Actually, make it a small."
@@ -207,7 +210,7 @@ class H(BaseHTTPRequestHandler):
             parts = {p.get_param("name", header="content-disposition"): p.get_payload(decode=True) for p in msg.iter_parts()}
             prompt = (parts.get("prompt") or b"").decode() or None  # menu words bias recognition ("Margherita")
             audio = wav_to_16k(parts["file"])
-            level, noise_floor = last_level, last_floor
+            level, noise_floor, peak = last_level, last_floor, last_peak
             t_dec = time.perf_counter()
             m_call = re.search(r"/call/([^/]+)/audio/transcriptions$", self.path)
             last_lang = call_lang.get(m_call.group(1) if m_call else "default", "en")
@@ -258,13 +261,13 @@ class H(BaseHTTPRequestHandler):
             ref = ref_levels.get(ck, 0.0)
             dropped, why = "", ""
             words = text.lower().split()
-            if text and ref and level < ref * GATE: dropped, why = text, f"level {level:.4f} vs caller {ref:.4f}"
+            if text and ref and peak < ref * GATE: dropped, why = text, f"level {peak:.4f} vs caller {ref:.4f}"
             elif any(sg.no_speech_prob > 0.8 and sg.avg_logprob < -1.0 for sg in segs_l): dropped, why = text, "no speech"
             # Whisper loops on noise ("use a camera to use a camera ...", "F W S S S ..."): not a caller turn.
             elif any(sg.compression_ratio > 2.4 for sg in segs_l) or (len(words) > 8 and len(set(words)) < 0.35 * len(words)): dropped, why = text, "repetition"
             if dropped: text = ""
             elif not text.strip(".?! "): text = ""
-            if text: ref_levels[ck] = max(level, ref * 0.9)
+            if text: ref_levels[ck] = max(peak, ref * 0.9)
             if dropped: sys.stderr.write(f"[voice-local] gate: dropped {dropped[:80]!r} ({why})\n")
             # `languages` is what the LiveKit OpenAI STT plugin reads; the turn detector needs it.
             return self._json(200, {"text": text, "language": lang, "languages": [{"code": lang}]})

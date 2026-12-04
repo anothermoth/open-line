@@ -2,7 +2,7 @@
 import type { CartLine, Menu, MenuItem, OptionGroup } from "./types.ts";
 import { numberWords, spokenList } from "./speech.ts";
 
-export const norm = (s: string) => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim() + " ";
+export const norm = (s: string) => " " + s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").replace(/\b([a-z]+)( \1\b)+/g, "$1").trim() + " "; // "honey honey" (a stutter or STT repeat) -> "honey"
 const singular = (s: string) => s.replace(/s\b/g, "");
 const QTY: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, "2": 2, "3": 3, "4": 4, "5": 5, un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5 };
 const SYNONYMS: Record<string, string[]> = {

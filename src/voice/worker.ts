@@ -82,7 +82,10 @@ export default defineAgent({
         turnDetection: eou ? new livekitPlugin.turnDetector.MultilingualModel() : "vad",
         endpointing: eou ? { minDelay: 250, maxDelay: 1600 } : { minDelay: 350, maxDelay: 2000 },
         // Barge-in: a caller talking over the agent for 300 ms stops it; shorter blips (a cough, "mm") don't.
-        interruption: { enabled: true, mode: "vad", minDuration: 300 },
+        // INTERRUPT_MIN_WORDS (default 1): the barge-in must also transcribe to a word, so background chatter the
+        // speech server's near-field gate drops can't cut the agent off mid read-back; if no words arrive, it resumes.
+        interruption: { enabled: true, mode: "vad", minDuration: 300, minWords: Number(env.INTERRUPT_MIN_WORDS ?? 1),
+          resumeFalseInterruption: true, falseInterruptionTimeout: 1500 },
       },
     });
     // LiveKit's own per-stage metrics (STT, LLM TTFT, TTS TTFB, end-of-utterance) go to the dashboard.
@@ -101,6 +104,23 @@ export default defineAgent({
       if (item?.role === "user" && posted.some((p) => (item.textContent ?? "").includes(p))) return; // already sent
       if (item?.type === "message") void post(`/api/calls/${callId}/transcript`, { who: item.role === "user" ? "guest" : "agent", text: item.textContent ?? "" }).catch(() => {});
     });
+    // Late-transcript watchdog (local speech server, EOU turn detector). Our STT is batch, so its final transcript can
+    // land after VAD's end-of-speech; @livekit/agents 1.11 then skips the turn check ("skipping EOU detection") and
+    // never re-runs it, leaving a short "Yep." unanswered. If a final transcript isn't followed by the agent thinking
+    // or speaking within LATE_COMMIT_MS (default 2000, above the EOU max delay), commit the user turn ourselves.
+    if (local) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const lateMs = Number(env.LATE_COMMIT_MS ?? 2000);
+      const clear = () => { if (timer) clearTimeout(timer); timer = undefined; };
+      session.on(voice.AgentSessionEventTypes.UserInputTranscribed, (ev: any) => {
+        if (!ev.isFinal || !ev.transcript?.trim()) return;
+        clear();
+        timer = setTimeout(() => { timer = undefined; console.log(`[worker] late transcript, committing turn: ${ev.transcript.trim()}`); try { session.commitUserTurn(); } catch (e) { console.error("[worker] commitUserTurn failed", e); } }, lateMs);
+      });
+      session.on(voice.AgentSessionEventTypes.AgentStateChanged, (ev: any) => { if (ev.newState === "thinking" || ev.newState === "speaking") clear(); });
+      session.on(voice.AgentSessionEventTypes.UserStateChanged, (ev: any) => { if (ev.newState === "speaking") clear(); });
+      session.on(voice.AgentSessionEventTypes.Close, clear);
+    }
     // Text-only when no TTS is configured: don't wait on audio playout to release transcripts.
     const textOnly = !env.LIVEKIT_TTS && !local;
     await session.start({
